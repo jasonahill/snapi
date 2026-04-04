@@ -221,6 +221,59 @@ When multiple objects are returned, output should remain suitable for streaming 
 
 ---
 
+## Current Implementation
+
+Version 0.1.0 provides a zero-configuration SSH `ProxyCommand` for Amazon EC2 Instance Connect Endpoint access.
+
+### Requirements
+
+- Go 1.26+
+- AWS CLI v2
+- OpenSSH client
+- AWS credentials and region available through the normal AWS CLI environment/config chain
+- An EC2 Instance Connect Endpoint in the target VPC
+- An SSH profile with `IdentityFile`
+- The matching public key beside the private key, such as `~/.ssh/jmac.pem.pub` or `~/.ssh/jmac.pub`
+
+SNAPI reads the active SSH profile by running:
+
+```bash
+ssh -G amazon:auth-01
+```
+
+It uses the resolved `IdentityFile`, finds or derives the corresponding public key, publishes that key temporarily through EC2 Instance Connect, and opens the EICE tunnel.
+
+### SSH Configuration
+
+```sshconfig
+Host amazon:* aws:*
+    HostName localhost
+    HostKeyAlias %n
+    User ec2-user
+    IdentityFile ~/.ssh/jmac.pem
+    IdentitiesOnly yes
+    ProxyCommand snap %n %p %r
+    ServerAliveInterval 30
+    ServerAliveCountMax 5
+```
+
+Usage:
+
+```bash
+ssh amazon:auth-01
+ssh aws:identity
+```
+
+Provider aliases:
+
+- `aws`, `amazon` → `amazon`
+- `gcp`, `google` → `google`
+- `cf`, `cloudflare` → `cloudflare`
+
+Only Amazon is currently implemented.
+
+---
+
 ## Roadmap
 
 The initial focus is intentionally small.
