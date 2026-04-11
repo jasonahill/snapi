@@ -223,7 +223,13 @@ When multiple objects are returned, output should remain suitable for streaming 
 
 ## Current Implementation
 
-Version 0.1.0 provides a zero-configuration SSH `ProxyCommand` for Amazon EC2 Instance Connect Endpoint access.
+The current Go implementation exposes the `snap` executable and the following public grammar:
+
+```text
+snap <provider>:<resource> [action] [--flavor <flavor>]
+```
+
+The implemented action is `connect`. Amazon EC2 Instance Connect Endpoint is the first supported transport.
 
 ### Requirements
 
@@ -271,6 +277,34 @@ Provider aliases:
 - `cf`, `cloudflare` → `cloudflare`
 
 Only Amazon is currently implemented.
+
+### Automatic Completion
+
+On the first public execution, SNAPI detects the current shell and installs the matching native completion strategy automatically.
+
+Supported strategies:
+
+- Zsh
+- Bash
+- Fish
+
+Generated completion and installation state are stored under:
+
+```text
+~/.cache/snap/completion/
+```
+
+For Zsh and Bash, SNAPI injects a small managed source block into the standard user profile. Fish uses its native completion directory. No prompt is shown.
+
+The installer:
+
+- only owns text between SNAPI markers;
+- writes files atomically;
+- backs up an existing shell profile before changing it;
+- does nothing for unsupported shells;
+- never runs during internal transport or completion calls.
+
+Normal `ssh` remains untouched.
 
 ---
 
