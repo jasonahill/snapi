@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/authenticity-labs/snap/internal/cache"
-	"github.com/authenticity-labs/snap/internal/model"
+	"github.com/authenticity-labs/snapi/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/model"
 )
 
 type awsRow struct {

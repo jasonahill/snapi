@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/authenticity-labs/snap/internal/discovery"
-	"github.com/authenticity-labs/snap/internal/target"
+	"github.com/authenticity-labs/snapi/internal/discovery"
+	"github.com/authenticity-labs/snapi/internal/target"
 )
 
 func Candidates(ctx context.Context, words []string) ([]string, error) {
@@ -76,21 +76,21 @@ func filter(values []string, prefix string) []string {
 }
 
 func Zsh() string {
-	return `#compdef snap
-_snap() {
+	return `#compdef snapi
+_snapi() {
   local -a candidates
-  candidates=("${(@f)$(snap _complete "${words[@]:1}")}")
-  _describe 'snap' candidates
+  candidates=("${(@f)$(snapi _complete "${words[@]:1}")}")
+  _describe 'snapi' candidates
 }
-_snap
+_snapi
 `
 }
 
 func Bash() string {
-	return `_snap_completion() {
+	return `_snapi_completion() {
   local IFS=$'\n'
-  COMPREPLY=($(snap _complete "${COMP_WORDS[@]:1}"))
+  COMPREPLY=($(snapi _complete "${COMP_WORDS[@]:1}"))
 }
-complete -F _snap_completion snap
+complete -F _snapi_completion snapi
 `
 }

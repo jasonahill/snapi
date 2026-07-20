@@ -16,7 +16,7 @@ func Parse(value string) (Target, error) {
 		return Target{}, fmt.Errorf("invalid target %q: expected provider:resource", value)
 	}
 
-	provider := normalizeProvider(strings.TrimSpace(parts[0]))
+	provider := NormalizeProvider(strings.TrimSpace(parts[0]))
 	resource := strings.TrimSpace(parts[1])
 
 	if provider == "" {
@@ -38,7 +38,7 @@ func Parse(value string) (Target, error) {
 	}, nil
 }
 
-func normalizeProvider(value string) string {
+func NormalizeProvider(value string) string {
 	switch strings.ToLower(value) {
 	case "aws", "amazon":
 		return "amazon"

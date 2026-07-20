@@ -6,10 +6,10 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/authenticity-labs/snap/internal/discovery"
-	"github.com/authenticity-labs/snap/internal/provider/amazon"
-	"github.com/authenticity-labs/snap/internal/sshconfig"
-	"github.com/authenticity-labs/snap/internal/target"
+	"github.com/authenticity-labs/snapi/internal/discovery"
+	"github.com/authenticity-labs/snapi/internal/provider/amazon"
+	"github.com/authenticity-labs/snapi/internal/sshconfig"
+	"github.com/authenticity-labs/snapi/internal/target"
 )
 
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {

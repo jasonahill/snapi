@@ -114,7 +114,7 @@ func resolvePublicKeyPath(ctx context.Context, privateKeyPath string) (string, f
 		)
 	}
 
-	file, err := os.CreateTemp("", "snap-ssh-public-key-*.pub")
+	file, err := os.CreateTemp("", "snapi-ssh-public-key-*.pub")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create temporary public key: %w", err)
 	}
@@ -157,7 +157,7 @@ func derivePublicKey(ctx context.Context, privateKeyPath string) ([]byte, error)
 	command.Env = os.Environ()
 
 	// If the key is encrypted, ssh-keygen may need a passphrase. Use the
-	// controlling terminal instead of SNAP's stdin/stdout, which belong to
+	// controlling terminal instead of snapi's stdin/stdout, which belong to
 	// the SSH proxy byte stream.
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err == nil {

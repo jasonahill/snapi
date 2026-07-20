@@ -1,12 +1,12 @@
-# SNAPI
+# snapi
 
-Service Nexus Access Proxy Interface
+A simple way to navigate infrastructure and services.
 
-SNAPI is a command-line interface for operating infrastructure and distributed services through a consistent command model.
+The name can be expanded as *Simple Navigation Access Proxy Interface*, but mostly it is just `snapi`.
 
-Rather than learning the syntax and semantics of every platform, SNAPI introduces a common addressing scheme and operation model that can be adapted to existing systems.
+Rather than learning the syntax and semantics of every platform, snapi introduces a common addressing scheme and operation model that can be adapted to existing systems.
 
-SNAPI does not replace native tools. It provides a consistent interface over them.
+snapi does not replace native tools. It provides a consistent interface over them.
 
 ---
 
@@ -89,13 +89,13 @@ snapi service:identity.users.create-v1 \
     --body @user.json
 ```
 
-Service definitions determine how each logical operation is executed. SNAPI standardizes the interface, not the implementation.
+Service definitions determine how each logical operation is executed. snapi standardizes the interface, not the implementation.
 
 ---
 
 ## Opinionated REST Profile
 
-SNAPI encourages a predictable resource-oriented API style while remaining compatible with existing services.
+snapi encourages a predictable resource-oriented API style while remaining compatible with existing services.
 
 Lifecycle operations intentionally describe what the client is doing rather than how it is transported.
 
@@ -144,7 +144,7 @@ POST /keys/{id}/rotate
 
 Actions may accept request bodies and return arbitrary responses.
 
-SNAPI treats lifecycle operations as common conventions while allowing services to expose any number of application-specific actions.
+snapi treats lifecycle operations as common conventions while allowing services to expose any number of application-specific actions.
 
 ---
 
@@ -154,7 +154,7 @@ Not every service follows the opinionated REST profile.
 
 Many systems expose RPC-style endpoints or custom HTTP mappings.
 
-SNAPI accommodates these implementations through service definitions while preserving a consistent command interface.
+snapi accommodates these implementations through service definitions while preserving a consistent command interface.
 
 The logical operation remains stable even when the underlying transport differs.
 
@@ -162,7 +162,7 @@ The logical operation remains stable even when the underlying transport differs.
 
 ## Shell Integration
 
-SNAPI is designed to feel like a native shell utility.
+snapi is designed to feel like a native shell utility.
 
 Shell integration is a first-class feature.
 
@@ -172,7 +172,7 @@ Supported shells include:
 - Zsh
 - Fish
 
-Completion is context-aware and understands the SNAPI reference grammar.
+Completion is context-aware and understands the snapi reference grammar.
 
 Example:
 
@@ -223,10 +223,10 @@ When multiple objects are returned, output should remain suitable for streaming 
 
 ## Current Implementation
 
-The current Go implementation exposes the `snap` executable and the following public grammar:
+The current Go implementation exposes the `snapi` executable and the following public grammar:
 
 ```text
-snap <provider>:<resource> [action] [--flavor <flavor>]
+snapi <provider>:<resource> [action] [--flavor <flavor>]
 ```
 
 The implemented action is `connect`. Amazon EC2 Instance Connect Endpoint is the first supported transport.
@@ -241,7 +241,7 @@ The implemented action is `connect`. Amazon EC2 Instance Connect Endpoint is the
 - An SSH profile with `IdentityFile`
 - The matching public key beside the private key, such as `~/.ssh/jmac.pem.pub` or `~/.ssh/jmac.pub`
 
-SNAPI reads the active SSH profile by running:
+snapi reads the active SSH profile by running:
 
 ```bash
 ssh -G amazon:auth-01
@@ -258,7 +258,7 @@ Host amazon:* aws:*
     User ec2-user
     IdentityFile ~/.ssh/jmac.pem
     IdentitiesOnly yes
-    ProxyCommand snap %n %p %r
+    ProxyCommand snapi %n %p %r
     ServerAliveInterval 30
     ServerAliveCountMax 5
 ```
@@ -280,7 +280,7 @@ Only Amazon is currently implemented.
 
 ### Automatic Completion
 
-On the first public execution, SNAPI detects the current shell and installs the matching native completion strategy automatically.
+On the first public execution, snapi detects the current shell and installs the matching native completion strategy automatically.
 
 Supported strategies:
 
@@ -291,14 +291,14 @@ Supported strategies:
 Generated completion and installation state are stored under:
 
 ```text
-~/.cache/snap/completion/
+~/.cache/snapi/completion/
 ```
 
-For Zsh and Bash, SNAPI injects a small managed source block into the standard user profile. Fish uses its native completion directory. No prompt is shown.
+For Zsh and Bash, snapi injects a small managed source block into the standard user profile. Fish uses its native completion directory. No prompt is shown.
 
 The installer:
 
-- only owns text between SNAPI markers;
+- only owns text between snapi markers;
 - writes files atomically;
 - backs up an existing shell profile before changing it;
 - does nothing for unsupported shells;
@@ -323,7 +323,7 @@ Future capabilities should extend the existing command model rather than introdu
 
 ---
 
-SNAPI provides a common language for operating systems, infrastructure, and services.
+snapi provides a common language for operating systems, infrastructure, and services.
 
 Learn one interface.
 

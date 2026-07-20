@@ -1,3 +1,3 @@
-module github.com/authenticity-labs/snap
+module github.com/authenticity-labs/snapi
 
 go 1.26

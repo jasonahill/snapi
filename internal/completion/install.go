@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/authenticity-labs/snap/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/cache"
 )
 
-const beginMarker = "# >>> snap completion >>>"
-const endMarker = "# <<< snap completion <<<"
+const beginMarker = "# >>> snapi completion >>>"
+const endMarker = "# <<< snapi completion <<<"
 
 type State struct {
 	Shell       string    `json:"shell"`
@@ -96,7 +96,7 @@ func injectManagedBlock(profilePath, block string) error {
 		end += len(endMarker)
 		content = content[:start] + strings.TrimSpace(block) + content[end:]
 	case start >= 0 || end >= 0:
-		return fmt.Errorf("malformed SNAP completion block in %s", profilePath)
+		return fmt.Errorf("malformed snapi completion block in %s", profilePath)
 	default:
 		if content != "" && !strings.HasSuffix(content, "\n") {
 			content += "\n"
@@ -108,7 +108,7 @@ func injectManagedBlock(profilePath, block string) error {
 	}
 
 	if info, err := os.Stat(profilePath); err == nil {
-		backup := fmt.Sprintf("%s.snap-backup-%d", profilePath, time.Now().Unix())
+		backup := fmt.Sprintf("%s.snapi-backup-%d", profilePath, time.Now().Unix())
 		if err := os.WriteFile(backup, data, info.Mode().Perm()); err != nil {
 			return err
 		}

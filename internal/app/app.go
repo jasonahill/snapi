@@ -7,21 +7,21 @@ import (
 	"io"
 	"strings"
 
-	"github.com/authenticity-labs/snap/internal/completion"
-	"github.com/authenticity-labs/snap/internal/discovery"
-	"github.com/authenticity-labs/snap/internal/launcher"
-	"github.com/authenticity-labs/snap/internal/proxy"
-	"github.com/authenticity-labs/snap/internal/target"
+	"github.com/authenticity-labs/snapi/internal/completion"
+	"github.com/authenticity-labs/snapi/internal/discovery"
+	"github.com/authenticity-labs/snapi/internal/launcher"
+	"github.com/authenticity-labs/snapi/internal/proxy"
+	"github.com/authenticity-labs/snapi/internal/target"
 )
 
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: snap <provider>:<resource> [action] [--flavor <flavor>]")
+		return fmt.Errorf("usage: snapi <provider>:<resource> [action] [--flavor <flavor>]")
 	}
 
 	if args[0] != "_transport" && args[0] != "_complete" {
 		if err := completion.EnsureInstalled(); err != nil {
-			fmt.Fprintln(stderr, "snap: autocomplete installation warning:", err)
+			fmt.Fprintln(stderr, "snapi: autocomplete installation warning:", err)
 		}
 	}
 
@@ -39,7 +39,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return nil
 	case "completion":
 		if len(args) != 2 {
-			return fmt.Errorf("usage: snap completion <zsh|bash>")
+			return fmt.Errorf("usage: snapi completion <zsh|bash>")
 		}
 		switch args[1] {
 		case "zsh":

@@ -1,10 +1,10 @@
 .PHONY: build install test clean
 
 build:
-	go build -o bin/snap ./cmd/snap
+	go build -o bin/snapi ./cmd/snapi
 
 install:
-	go install ./cmd/snap
+	go install ./cmd/snapi
 
 test:
 	go test ./...

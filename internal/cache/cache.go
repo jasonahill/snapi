@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/authenticity-labs/snap/internal/model"
+	"github.com/authenticity-labs/snapi/internal/model"
 )
 
 const Freshness = 5 * time.Minute
@@ -17,7 +17,7 @@ func Directory() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".cache", "snap"), nil
+	return filepath.Join(home, ".cache", "snapi"), nil
 }
 
 func Load() (model.Cache, error) {

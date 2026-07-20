@@ -34,7 +34,7 @@ type zshStrategy struct{}
 func (zshStrategy) Name() string { return "zsh" }
 
 func (zshStrategy) ScriptPath(home string) string {
-	return filepath.Join(home, ".cache", "snap", "completion", "snap.zsh")
+	return filepath.Join(home, ".cache", "snapi", "completion", "snapi.zsh")
 }
 
 func (zshStrategy) ProfilePath(home string) string {
@@ -47,20 +47,20 @@ if (( ! $+functions[compdef] )); then
   compinit
 fi
 
-_snap() {
+_snapi() {
   local -a candidates
-  candidates=("${(@f)$(snap _complete "${words[@]:1}")}")
-  _describe 'snap' candidates
+  candidates=("${(@f)$(snapi _complete "${words[@]:1}")}")
+  _describe 'snapi' candidates
 }
 
-compdef _snap snap
+compdef _snapi snapi
 `
 }
 
 func (zshStrategy) ManagedBlock(scriptPath string) string {
-	return fmt.Sprintf(`# >>> snap completion >>>
+	return fmt.Sprintf(`# >>> snapi completion >>>
 [[ -r %q ]] && source %q
-# <<< snap completion <<<
+# <<< snapi completion <<<
 `, scriptPath, scriptPath)
 }
 
@@ -69,7 +69,7 @@ type bashStrategy struct{}
 func (bashStrategy) Name() string { return "bash" }
 
 func (bashStrategy) ScriptPath(home string) string {
-	return filepath.Join(home, ".cache", "snap", "completion", "snap.bash")
+	return filepath.Join(home, ".cache", "snapi", "completion", "snapi.bash")
 }
 
 func (bashStrategy) ProfilePath(home string) string {
@@ -77,18 +77,18 @@ func (bashStrategy) ProfilePath(home string) string {
 }
 
 func (bashStrategy) Script() string {
-	return `_snap_completion() {
+	return `_snapi_completion() {
   local IFS=$'\n'
-  COMPREPLY=($(snap _complete "${COMP_WORDS[@]:1}"))
+  COMPREPLY=($(snapi _complete "${COMP_WORDS[@]:1}"))
 }
-complete -F _snap_completion snap
+complete -F _snapi_completion snapi
 `
 }
 
 func (bashStrategy) ManagedBlock(scriptPath string) string {
-	return fmt.Sprintf(`# >>> snap completion >>>
+	return fmt.Sprintf(`# >>> snapi completion >>>
 [ -r %q ] && . %q
-# <<< snap completion <<<
+# <<< snapi completion <<<
 `, scriptPath, scriptPath)
 }
 
@@ -97,17 +97,17 @@ type fishStrategy struct{}
 func (fishStrategy) Name() string { return "fish" }
 
 func (fishStrategy) ScriptPath(home string) string {
-	return filepath.Join(home, ".config", "fish", "completions", "snap.fish")
+	return filepath.Join(home, ".config", "fish", "completions", "snapi.fish")
 }
 
 func (fishStrategy) ProfilePath(home string) string { return "" }
 
 func (fishStrategy) Script() string {
-	return `function __snap_complete
-    snap _complete (commandline -opc | string split ' ' | tail -n +2)
+	return `function __snapi_complete
+    snapi _complete (commandline -opc | string split ' ' | tail -n +2)
 end
 
-complete -c snap -f -a '(__snap_complete)'
+complete -c snapi -f -a '(__snapi_complete)'
 `
 }
 

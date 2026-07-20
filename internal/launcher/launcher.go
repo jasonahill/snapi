@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/authenticity-labs/snap/internal/model"
+	"github.com/authenticity-labs/snapi/internal/model"
 )
 
 func Connect(ctx context.Context, object model.Object, rawTarget, flavor string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -27,12 +27,12 @@ func Connect(ctx context.Context, object model.Object, rawTarget, flavor string,
 	if err != nil {
 		return errors.New("OpenSSH client was not found in PATH")
 	}
-	snapPath, err := os.Executable()
+	snapiPath, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	proxyCommand := strings.Join([]string{
-		shellQuote(snapPath), "_transport", shellQuote(rawTarget), "connect", "--flavor", shellQuote(flavor), "--port", "%p", "--user", "%r",
+		shellQuote(snapiPath), "_transport", shellQuote(rawTarget), "connect", "--flavor", shellQuote(flavor), "--port", "%p", "--user", "%r",
 	}, " ")
 	args := []string{
 		"-o", "HostName=localhost",
