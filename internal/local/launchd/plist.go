@@ -7,14 +7,18 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/authenticity-labs/snapi/internal/local"
 	"github.com/authenticity-labs/snapi/internal/registration"
 )
 
-func Plist(spec registration.Spec, record registration.Record, cacheRoot string) ([]byte, error) {
+func Plist(spec registration.Spec, record registration.Record, _ string) ([]byte, error) {
 	if spec.Executable == "" || spec.WorkingDirectory == "" || record.Provider.Label == "" {
 		return nil, fmt.Errorf("launchd registration is incomplete")
 	}
-	logDirectory := filepath.Join(cacheRoot, "logs", record.Reference)
+	logDirectory, err := local.LogDirectory(record.Reference)
+	if err != nil {
+		return nil, err
+	}
 	arguments := append([]string{spec.Executable}, spec.Arguments...)
 
 	var output bytes.Buffer

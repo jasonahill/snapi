@@ -73,7 +73,7 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 	if err := os.MkdirAll(filepath.Dir(record.Provider.Unit), 0o700); err != nil {
 		return registration.Record{}, err
 	}
-	if err := os.MkdirAll(filepath.Join(p.CacheRoot, "logs", record.Reference), 0o700); err != nil {
+	if err := local.RotateLogs(record.Reference); err != nil {
 		return registration.Record{}, err
 	}
 	if err := atomicWrite(record.Provider.Unit, data, 0o600); err != nil {
@@ -104,6 +104,10 @@ func (p Provider) Unregister(ctx context.Context, record registration.Record) er
 }
 
 func (p Provider) Start(ctx context.Context, record registration.Record) error {
+	// Rotate while the supervisor definitively does not hold the file open.
+	if err := local.RotateLogs(record.Reference); err != nil {
+		return err
+	}
 	loaded, err := p.isLoaded(ctx, record)
 	if err != nil {
 		return err
@@ -126,6 +130,9 @@ func (p Provider) Stop(ctx context.Context, record registration.Record) error {
 }
 
 func (p Provider) Restart(ctx context.Context, record registration.Record) error {
+	if err := local.RotateLogs(record.Reference); err != nil {
+		return err
+	}
 	loaded, err := p.isLoaded(ctx, record)
 	if err != nil {
 		return err

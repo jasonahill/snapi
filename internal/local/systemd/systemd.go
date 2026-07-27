@@ -66,7 +66,7 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 	if err := os.MkdirAll(filepath.Dir(unit), 0o700); err != nil {
 		return registration.Record{}, err
 	}
-	if err := os.MkdirAll(filepath.Join(p.CacheRoot, "logs", spec.Reference()), 0o700); err != nil {
+	if err := local.RotateLogs(spec.Reference()); err != nil {
 		return registration.Record{}, err
 	}
 	if err := atomicWrite(unit, data, 0o600); err != nil {
@@ -96,6 +96,9 @@ func (p Provider) Unregister(ctx context.Context, record registration.Record) er
 }
 
 func (p Provider) Start(ctx context.Context, record registration.Record) error {
+	if err := local.RotateLogs(record.Reference); err != nil {
+		return err
+	}
 	_, err := p.systemctl(ctx, "start", record.Provider.Label)
 	return err
 }
@@ -106,6 +109,9 @@ func (p Provider) Stop(ctx context.Context, record registration.Record) error {
 }
 
 func (p Provider) Restart(ctx context.Context, record registration.Record) error {
+	if err := local.RotateLogs(record.Reference); err != nil {
+		return err
+	}
 	_, err := p.systemctl(ctx, "restart", record.Provider.Label)
 	return err
 }
@@ -160,7 +166,7 @@ func (p Provider) Logs(ctx context.Context, record registration.Record, options 
 
 // Unit renders the systemd user unit. Restart=on-failure with a delay is the
 // analogue of launchd's KeepAlive; a crash loop backs off rather than spinning.
-func Unit(spec registration.Spec, cacheRoot string) ([]byte, error) {
+func Unit(spec registration.Spec, _ string) ([]byte, error) {
 	if spec.Executable == "" || spec.WorkingDirectory == "" {
 		return nil, fmt.Errorf("systemd registration is incomplete")
 	}

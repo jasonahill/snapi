@@ -10,7 +10,9 @@
 //
 // The trade-off worth knowing: Task Scheduler does not capture stdout the way
 // launchd's StandardOutPath or the journal do, so the task redirects its own
-// streams to files under the snapi cache and Logs reads those.
+// streams into %LOCALAPPDATA%\snapi\Logs and Logs reads those. Because Windows
+// keeps that handle open for the life of the task, rotation can only happen
+// between runs -- see local.RotateLogs.
 package schtasks
 
 import (
@@ -56,15 +58,18 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 			Unit:  definition,
 		},
 	}
-	logDirectory := filepath.Join(p.CacheRoot, "logs", spec.Reference())
+	logDirectory, err := local.LogDirectory(spec.Reference())
+	if err != nil {
+		return registration.Record{}, err
+	}
+	if err := local.RotateLogs(spec.Reference()); err != nil {
+		return registration.Record{}, err
+	}
 	data, err := Definition(spec, logDirectory)
 	if err != nil {
 		return registration.Record{}, err
 	}
 	if err := os.MkdirAll(filepath.Dir(definition), 0o700); err != nil {
-		return registration.Record{}, err
-	}
-	if err := os.MkdirAll(logDirectory, 0o700); err != nil {
 		return registration.Record{}, err
 	}
 	if err := atomicWrite(definition, data, 0o600); err != nil {
@@ -96,6 +101,11 @@ func (p Provider) Unregister(ctx context.Context, record registration.Record) er
 }
 
 func (p Provider) Start(ctx context.Context, record registration.Record) error {
+	// Windows holds the redirected handle open while the task runs, so this is
+	// the only safe moment to roll the file.
+	if err := local.RotateLogs(record.Reference); err != nil {
+		return err
+	}
 	_, err := p.Runner.Run(ctx, "schtasks", "/Run", "/TN", record.Provider.Label)
 	return err
 }
@@ -110,6 +120,9 @@ func (p Provider) Restart(ctx context.Context, record registration.Record) error
 	// refuses to start an already-running task, so a failed End surfaces as a
 	// failed Run rather than silently leaving the old process in place.
 	_, _ = p.Runner.Run(ctx, "schtasks", "/End", "/TN", record.Provider.Label)
+	if err := local.RotateLogs(record.Reference); err != nil {
+		return err
+	}
 	_, err := p.Runner.Run(ctx, "schtasks", "/Run", "/TN", record.Provider.Label)
 	return err
 }
@@ -147,14 +160,17 @@ func (p Provider) Logs(ctx context.Context, record registration.Record, options 
 	if options.Output == nil {
 		return nil
 	}
-	logDirectory := filepath.Join(p.CacheRoot, "logs", record.Reference)
-	for _, name := range []string{"stdout.log", "stderr.log"} {
-		data, err := os.ReadFile(filepath.Join(logDirectory, name))
-		if err != nil {
-			if os.IsNotExist(err) {
+	files, err := local.LogFiles(record.Reference)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		data, readErr := os.ReadFile(file)
+		if readErr != nil {
+			if os.IsNotExist(readErr) {
 				continue
 			}
-			return err
+			return readErr
 		}
 		if _, err := options.Output.Write(data); err != nil {
 			return err
@@ -166,11 +182,11 @@ func (p Provider) Logs(ctx context.Context, record registration.Record, options 
 // Task Scheduler XML. Only the elements that matter are modelled; the schema
 // is large and most of it is defaulted.
 type task struct {
-	XMLName      xml.Name `xml:"Task"`
-	Namespace    string   `xml:"xmlns,attr"`
-	Version      string   `xml:"version,attr"`
-	Triggers     triggers `xml:"Triggers"`
-	Principals   struct {
+	XMLName    xml.Name `xml:"Task"`
+	Namespace  string   `xml:"xmlns,attr"`
+	Version    string   `xml:"version,attr"`
+	Triggers   triggers `xml:"Triggers"`
+	Principals struct {
 		Principal struct {
 			ID        string `xml:"id,attr"`
 			UserID    string `xml:"UserId"`
