@@ -50,24 +50,6 @@ type ServerIdentity struct {
 	Instance int `json:"instance"`
 }
 
-// RegistrationError reports that launchd registration failed while the
-// server's identity resolved successfully.
-//
-// It is recoverable by design. A server receiving it holds a valid identity
-// and runtime ownership, and may continue serving; only supervision is
-// missing. Distinguish it with errors.As, and treat every other error from
-// Initialize as fatal:
-//
-//	var registrationErr *snapi.RegistrationError
-//	if errors.As(err, &registrationErr) { /* log and continue */ }
-type RegistrationError struct{ Err error }
-
-// Error returns the underlying registration failure's message.
-func (e *RegistrationError) Error() string { return e.Err.Error() }
-
-// Unwrap returns the underlying registration failure.
-func (e *RegistrationError) Unwrap() error { return e.Err }
-
 // Reference returns the canonical local reference for this identity, in the
 // form local:<name>.<environment>.<type>-<instance> — for example
 // local:heir-fair.sand.app-01. This is the address snapi CLI commands take.
@@ -138,8 +120,6 @@ func (s *Server) Identity() ServerIdentity {
 // previously declined, and when SNAPI_NO_REGISTER_PROMPT is set. Declining is
 // remembered and does not affect the resolved identity.
 //
-// A registration failure is returned as *RegistrationError and leaves the
-// server usable — see RegistrationError. Every other error is fatal.
 // Initialize returns an error if called twice.
 func (s *Server) Initialize(ctx context.Context) error {
 	s.mu.Lock()
