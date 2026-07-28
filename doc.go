@@ -20,7 +20,7 @@
 //
 // Run it with the environment and instance supplied by the deployment:
 //
-//	SNAPI_ENVIRONMENT=sand SNAPI_INSTANCE=1 ./heir-fair
+//	ENVIRONMENT=sand SERVER_INSTANCE=01 ./heir-fair
 //
 // which yields the identity heir-fair.sand.app-01 and the canonical local
 // reference local:heir-fair.sand.app-01, the address every CLI command uses:
@@ -42,7 +42,7 @@
 // This is the most common source of surprise, and it is deliberate.
 //
 // A supervised process receives exactly four environment variables —
-// SNAPI_SERVER_NAME, SNAPI_SERVER_TYPE, SNAPI_ENVIRONMENT, and SNAPI_INSTANCE
+// SERVER_NAME, SERVER_TYPE, ENVIRONMENT, and SERVER_INSTANCE
 // — plus the recorded working directory. The interactive shell environment is
 // not copied. Every other setting an application needs must come from its own
 // runtime mechanism.

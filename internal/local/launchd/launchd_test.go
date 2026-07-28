@@ -48,21 +48,22 @@ func testRecord(t *testing.T) (registration.Spec, registration.Record, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	runtimeDirectory := filepath.Join(root, "Heir & Fair")
 	return registration.Spec{
-		Server:           ref,
-		Executable:       "/Applications/Heir & Fair/heir-fair",
-		Arguments:        []string{"serve", "--message=<ready>"},
-		WorkingDirectory: "/Applications/Heir & Fair",
-	}, registration.Record{
-		Reference: ref.String(),
-		Server:    ref,
-		Provider: registration.Provider{
-			Kind:   "launchd",
-			Domain: "gui/501",
-			Label:  ref.LaunchdLabel(),
-			Unit:   filepath.Join(root, "LaunchAgents", ref.LaunchdLabel()+".plist"),
-		},
-	}, root
+			Server:           ref,
+			Executable:       filepath.Join(runtimeDirectory, "heir-fair"),
+			Arguments:        []string{"serve", "--message=<ready>"},
+			WorkingDirectory: runtimeDirectory,
+		}, registration.Record{
+			Reference: ref.String(),
+			Server:    ref,
+			Provider: registration.Provider{
+				Kind:   "launchd",
+				Domain: "gui/501",
+				Label:  ref.LaunchdLabel(),
+				Unit:   filepath.Join(root, "LaunchAgents", ref.LaunchdLabel()+".plist"),
+			},
+		}, root
 }
 
 func TestPlistContainsReproducibleRuntime(t *testing.T) {
@@ -77,13 +78,13 @@ func TestPlistContainsReproducibleRuntime(t *testing.T) {
 	}
 	content := string(data)
 	for _, expected := range []string{
-		"/Applications/Heir &amp; Fair/heir-fair",
+		"Heir &amp; Fair/heir-fair",
 		"--message=&lt;ready&gt;",
-		"SNAPI_SERVER_NAME",
-		"SNAPI_SERVER_TYPE",
-		"SNAPI_ENVIRONMENT",
-		"SNAPI_INSTANCE",
-		"<string>1</string>",
+		"SERVER_NAME",
+		"SERVER_TYPE",
+		"ENVIRONMENT",
+		"SERVER_INSTANCE",
+		"<string>01</string>",
 		"<key>RunAtLoad</key>",
 		"<key>KeepAlive</key>",
 	} {
@@ -98,6 +99,12 @@ func TestPlistContainsReproducibleRuntime(t *testing.T) {
 
 func TestRegisterWritesPlistAndBootstraps(t *testing.T) {
 	spec, record, root := testRecord(t)
+	if err := os.MkdirAll(filepath.Dir(spec.Executable), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spec.Executable, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	runner := &fakeRunner{}
 	provider := Provider{Runner: runner, UID: 501, CacheRoot: root, AgentsDir: filepath.Join(root, "LaunchAgents")}
 	if _, err := provider.Register(context.Background(), spec); err != nil {
@@ -109,6 +116,46 @@ func TestRegisterWritesPlistAndBootstraps(t *testing.T) {
 	want := []invocation{{name: "launchctl", args: []string{"bootstrap", "gui/501", record.Provider.Unit}}}
 	if !reflect.DeepEqual(runner.calls, want) {
 		t.Fatalf("calls = %#v, want %#v", runner.calls, want)
+	}
+	alias := filepath.Join(root, "runtimes", spec.Server.Identity())
+	target, err := os.Readlink(alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target != spec.Executable {
+		t.Fatalf("runtime alias target = %q, want %q", target, spec.Executable)
+	}
+	data, err := os.ReadFile(record.Provider.Unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "<string>"+alias+"</string>") {
+		t.Fatalf("plist does not execute canonical runtime alias %q", alias)
+	}
+}
+
+func TestUnregisterRemovesCanonicalRuntimeAlias(t *testing.T) {
+	spec, record, root := testRecord(t)
+	alias := filepath.Join(root, "runtimes", spec.Server.Identity())
+	if err := os.MkdirAll(filepath.Dir(alias), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(spec.Executable, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(record.Provider.Unit), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record.Provider.Unit, []byte("plist"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runner := &fakeRunner{errors: []error{errors.New("not loaded")}}
+	provider := Provider{Runner: runner, UID: 501, CacheRoot: root, AgentsDir: filepath.Join(root, "LaunchAgents")}
+	if err := provider.Unregister(context.Background(), record); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(alias); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("runtime alias still exists: %v", err)
 	}
 }
 

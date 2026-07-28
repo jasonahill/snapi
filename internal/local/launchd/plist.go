@@ -5,7 +5,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"path/filepath"
-	"strconv"
 
 	"github.com/authenticity-labs/snapi/internal/local"
 	"github.com/authenticity-labs/snapi/internal/registration"
@@ -47,10 +46,10 @@ func Plist(spec registration.Spec, record registration.Record, _ string) ([]byte
   <dict>
 `)
 	environment := [][2]string{
-		{"SNAPI_SERVER_NAME", record.Server.Server},
-		{"SNAPI_SERVER_TYPE", record.Server.Type},
-		{"SNAPI_ENVIRONMENT", record.Server.Environment},
-		{"SNAPI_INSTANCE", strconv.Itoa(record.Server.Instance)},
+		{"SERVER_NAME", record.Server.Server},
+		{"SERVER_TYPE", record.Server.Type},
+		{"ENVIRONMENT", record.Server.Environment},
+		{"SERVER_INSTANCE", fmt.Sprintf("%02d", record.Server.Instance)},
 	}
 	for _, value := range environment {
 		output.WriteString("    <key>")

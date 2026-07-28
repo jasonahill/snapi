@@ -47,6 +47,31 @@ func (p Provider) target(record registration.Record) string {
 	return p.domain() + "/" + record.Provider.Label
 }
 
+// runtimeAlias returns the executable path exposed to macOS. Background Items
+// displays the executable basename rather than the launchd label, so the alias
+// must carry the complete SNAPI identity instead of leaking an arbitrary build
+// artifact or wrapper name into System Settings.
+func (p Provider) runtimeAlias(spec registration.Spec) string {
+	return filepath.Join(p.CacheRoot, "runtimes", spec.Server.Identity())
+}
+
+func (p Provider) installRuntimeAlias(spec registration.Spec) (string, error) {
+	alias := p.runtimeAlias(spec)
+	if err := os.MkdirAll(filepath.Dir(alias), 0o700); err != nil {
+		return "", err
+	}
+	temp := alias + ".new"
+	_ = os.Remove(temp)
+	if err := os.Symlink(spec.Executable, temp); err != nil {
+		return "", err
+	}
+	if err := os.Rename(temp, alias); err != nil {
+		_ = os.Remove(temp)
+		return "", err
+	}
+	return alias, nil
+}
+
 // Register writes the LaunchAgent and bootstraps it, returning the handle
 // worth persisting. The spec's executable and working directory live in the
 // plist from here on; they are not carried in the record.
@@ -66,21 +91,32 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 			Unit:   filepath.Join(agents, label+".plist"),
 		},
 	}
-	data, err := Plist(spec, record, p.CacheRoot)
+	alias, err := p.installRuntimeAlias(spec)
 	if err != nil {
 		return registration.Record{}, err
 	}
+	registeredSpec := spec
+	registeredSpec.Executable = alias
+	data, err := Plist(registeredSpec, record, p.CacheRoot)
+	if err != nil {
+		_ = os.Remove(alias)
+		return registration.Record{}, err
+	}
 	if err := os.MkdirAll(filepath.Dir(record.Provider.Unit), 0o700); err != nil {
+		_ = os.Remove(alias)
 		return registration.Record{}, err
 	}
 	if err := local.RotateLogs(record.Reference); err != nil {
+		_ = os.Remove(alias)
 		return registration.Record{}, err
 	}
 	if err := atomicWrite(record.Provider.Unit, data, 0o600); err != nil {
+		_ = os.Remove(alias)
 		return registration.Record{}, err
 	}
 	if _, err := p.Runner.Run(ctx, "launchctl", "bootstrap", p.domain(), record.Provider.Unit); err != nil {
 		_ = os.Remove(record.Provider.Unit)
+		_ = os.Remove(alias)
 		return registration.Record{}, err
 	}
 	return record, nil
@@ -96,11 +132,14 @@ func (p Provider) Unregister(ctx context.Context, record registration.Record) er
 			return err
 		}
 	}
-	err = os.Remove(record.Provider.Unit)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err := os.Remove(record.Provider.Unit); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	return err
+	alias := filepath.Join(p.CacheRoot, "runtimes", record.Server.Identity())
+	if err := os.Remove(alias); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func (p Provider) Start(ctx context.Context, record registration.Record) error {

@@ -1,0 +1,24 @@
+# snapi
+
+> A simple way to navigate infrastructure and services. Expanded as *Simple
+> Navigation Access Proxy Interface*, but mostly just `snapi`.
+
+snapi introduces a common addressing scheme and operation model over existing
+platforms, so operators do not have to learn the syntax and semantics of every
+system separately. It does not replace native tools — it provides a consistent
+interface over them.
+
+Go CLI: entry points in `cmd/`, implementation in `internal/`, runnable
+examples in `example/`, helper scripts in `bin/`.
+
+## Start here
+
+- [README](README.md): the addressing scheme, operation model, installation,
+  and worked examples.
+- [Agent conventions](AGENTS.md): repository conventions for automated and
+  human contributors.
+
+## Reference
+
+Go API reference is godoc in `internal/` and `cmd/`. There is no separate
+prose reference; the package comments are the reference.

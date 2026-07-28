@@ -271,8 +271,8 @@ server := snapi.NewServer(
 )
 
 if err := server.Initialize(ctx); err != nil {
-    // Identity errors prevent initialization. Registration errors are exposed
-    // as *snapi.RegistrationError and do not invalidate the server identity.
+    // Identity errors prevent initialization.
+    return err
 }
 defer server.Close()
 ```
@@ -280,10 +280,13 @@ defer server.Close()
 The deployment injects the environment and instance at runtime:
 
 ```bash
-SNAPI_ENVIRONMENT=sand SNAPI_INSTANCE=1 ./heir-fair
+ENVIRONMENT=sand SERVER_INSTANCE=01 ./heir-fair
 ```
 
-`SNAPI_SERVER_NAME` and `SNAPI_SERVER_TYPE` may override the code-defined values. Environment and instance have no defaults and must be supplied at runtime. The resulting identity is:
+`SERVER_NAME` and `SERVER_TYPE` may override the code-defined values.
+Environment and instance have no defaults and must be supplied at runtime.
+SNAPI combines all four values, in order, as
+`<server>.<environment>.<type>-<instance>`. The resulting full identity is:
 
 ```text
 heir-fair.sand.app-01
@@ -308,23 +311,53 @@ snapi local register /absolute/path/to/runtime
 snapi local register /absolute/path/to/runtime --env /path/to/.env
 ```
 
-The identity is read from the environment file beside the runtime — `.env`,
-with `.env.<environment>` layered over it — so the file that configures a
-server also names it:
+Without `--env`, the base file is `.env` beside the runtime. With `--env`, the
+supplied path becomes the base file and its directory owns the remaining
+layers. SNAPI reads identity with this precedence, from lowest to highest:
 
 ```text
-SNAPI_SERVER_NAME=heir-fair
-SNAPI_SERVER_TYPE=app
-SNAPI_ENVIRONMENT=sand
-SNAPI_INSTANCE=1          # optional, defaults to 1
+.env (or the explicit base file)
+.env.local
+.env.<environment>
+```
+
+`ENVIRONMENT` is resolved after merging the base and local layers, so either
+can select `sand`, `test`, `prev`, or `prod`. SNAPI then loads the matching
+final layer—for example, `.env.sand`. An environment-specific layer may repeat
+the same code but cannot change it, because selecting a different environment
+from inside `.env.sand` would make resolution circular.
+
+For example:
+
+```text
+SERVER_NAME=heir-fair
+SERVER_TYPE=app
+SERVER_INSTANCE=01        # optional, defaults to 01
+ENVIRONMENT=sand
 ```
 
 The file is parsed, never executed: no `source`, no interpolation, no command
 substitution. Reading four identity values must not run arbitrary
 configuration.
 
-Re-registering the same identity replaces the previous unit, which is how a
-moved or rebuilt runtime is corrected.
+The runtime filename does **not** name the registered server. Registration
+derives the full name from these four values. For the example above, the OS
+registration, local state, and lifecycle reference all represent
+`heir-fair.sand.app-01`, even if the supplied executable is simply named
+`server`, `api`, or `run`.
+
+Registration performs these steps:
+
+1. Parse and validate the four identity values.
+2. Form the full identity and canonical `local:` reference.
+3. Create the platform supervisor definition with only the four identity
+   variables. Its working directory is the explicit environment file's
+   directory, or the runtime directory when `--env` is omitted.
+4. Persist the supervisor handle under the canonical identity.
+5. Start the supervisor-managed process.
+
+Re-registering the same full identity replaces the previous unit, which is how
+a moved or rebuilt runtime is corrected. It does not create a second service.
 
 The supervisor is chosen by platform, each using the one user-level mechanism
 that needs no elevation:
@@ -340,9 +373,26 @@ on one platform reports that plainly instead of failing obscurely under
 another's tooling. Linux user units do not survive logout unless the operator
 enables lingering (`loginctl enable-linger`); that remains their choice.
 
+On macOS, System Settings shows a Background Item using the executable basename
+instead of the LaunchAgent label. During registration SNAPI therefore creates a
+registration-owned executable alias at:
+
+```text
+~/.cache/snapi/runtimes/<server>.<environment>.<type>-<instance>
+```
+
+The LaunchAgent executes that alias, which points to the supplied runtime. This
+makes the full identity visible in System Settings without renaming, copying,
+or changing the application runtime. Re-registration updates the alias target;
+unregistration removes it.
+
 A supervised process receives only its four identity variables and its working
 directory. The interactive shell environment is **not** copied, so a server
 must load its own configuration from disk relative to that working directory.
+The macOS alias does not change the working directory. With `--env`, the
+working directory is the environment file's directory so the supervised server
+loads the same `.env` hierarchy registration used. Without `--env`, it is the
+directory of the runtime supplied to `snapi local register`.
 
 ### Embedded identity
 
@@ -369,6 +419,7 @@ Registration and runtime state:
 ```text
 ~/.cache/snapi/
   registrations/
+  runtimes/             # macOS full-identity executable aliases
   run/
   state/
 ```
@@ -402,7 +453,9 @@ snapi local:heir-fair.sand.app-01 logs --follow
 snapi local:heir-fair.sand.app-01 unregister
 ```
 
-`stop` unloads the LaunchAgent but retains its plist and local registration. `start` loads it again. `unregister` unloads the job and removes both the plist and local registration.
+`stop` unloads the LaunchAgent but retains its plist and local registration.
+`start` loads it again. `unregister` unloads the job and removes the supervisor
+unit, local registration, and any registration-owned runtime alias.
 
 Status output distinguishes whether the server is registered, loaded, and running. Lifecycle and status commands produce JSON; logs stream the server's stdout and stderr.
 
