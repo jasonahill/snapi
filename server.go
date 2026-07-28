@@ -17,7 +17,7 @@ import (
 type Option func(*Server)
 
 // ServerName declares the server's stable name, the first segment of its
-// identity. SNAPI_SERVER_NAME overrides it at runtime; if neither is set,
+// identity. SERVER_NAME overrides it at runtime; if neither is set,
 // Initialize fails.
 //
 // The name is normalized to lower-dash case. It names the server across every
@@ -26,7 +26,7 @@ type Option func(*Server)
 func ServerName(value string) Option { return func(server *Server) { server.codeName = value } }
 
 // ServerType declares the server's process type, such as "app" or "db".
-// SNAPI_SERVER_TYPE overrides it at runtime; if neither is set, Initialize
+// SERVER_TYPE overrides it at runtime; if neither is set, Initialize
 // fails.
 //
 // The type distinguishes processes that belong to the same application, and
@@ -105,9 +105,9 @@ func (s *Server) Identity() ServerIdentity {
 // startup, before binding a port.
 //
 // Identity comes from the options given to NewServer, overridden by
-// SNAPI_SERVER_NAME and SNAPI_SERVER_TYPE, plus SNAPI_ENVIRONMENT and
-// SNAPI_INSTANCE, which have no defaults and must be supplied by the
-// deployment. Initialize fails if any of the four is missing or malformed.
+// SERVER_NAME and SERVER_TYPE, plus ENVIRONMENT and SERVER_INSTANCE, which
+// have no defaults and must be supplied by the deployment. Initialize fails
+// if any of the four is missing or malformed.
 //
 // Runtime ownership is a local lock, so a second process cannot claim the same
 // identity while this one holds it. This is what lets an interactive process
@@ -175,30 +175,30 @@ func (s *Server) Close() error {
 }
 
 func (s *Server) resolveIdentity() (ServerIdentity, reference.LocalReference, error) {
-	name := override("SNAPI_SERVER_NAME", s.codeName)
-	serverType := override("SNAPI_SERVER_TYPE", s.codeType)
-	environment := strings.TrimSpace(os.Getenv("SNAPI_ENVIRONMENT"))
-	instanceValue := strings.TrimSpace(os.Getenv("SNAPI_INSTANCE"))
+	name := override("SERVER_NAME", s.codeName)
+	serverType := override("SERVER_TYPE", s.codeType)
+	environment := strings.TrimSpace(os.Getenv("ENVIRONMENT"))
+	instanceValue := strings.TrimSpace(os.Getenv("SERVER_INSTANCE"))
 
 	missing := make([]string, 0, 4)
 	if name == "" {
-		missing = append(missing, "server name (SNAPI_SERVER_NAME or ServerName)")
+		missing = append(missing, "server name (SERVER_NAME or ServerName)")
 	}
 	if serverType == "" {
-		missing = append(missing, "server type (SNAPI_SERVER_TYPE or ServerType)")
+		missing = append(missing, "server type (SERVER_TYPE or ServerType)")
 	}
 	if environment == "" {
-		missing = append(missing, "SNAPI_ENVIRONMENT")
+		missing = append(missing, "ENVIRONMENT")
 	}
 	if instanceValue == "" {
-		missing = append(missing, "SNAPI_INSTANCE")
+		missing = append(missing, "SERVER_INSTANCE")
 	}
 	if len(missing) != 0 {
 		return ServerIdentity{}, reference.LocalReference{}, fmt.Errorf("missing required SNAPI identity: %s", strings.Join(missing, ", "))
 	}
 	instance, err := strconv.Atoi(instanceValue)
 	if err != nil {
-		return ServerIdentity{}, reference.LocalReference{}, fmt.Errorf("SNAPI_INSTANCE must be a positive integer")
+		return ServerIdentity{}, reference.LocalReference{}, fmt.Errorf("SERVER_INSTANCE must be a positive integer")
 	}
 	ref, err := reference.NewLocalReference(name, environment, serverType, instance)
 	if err != nil {
