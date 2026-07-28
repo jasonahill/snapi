@@ -15,6 +15,7 @@ import (
 	"github.com/authenticity-labs/snapi/internal/actions"
 	"github.com/authenticity-labs/snapi/internal/buildscript"
 	"github.com/authenticity-labs/snapi/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/cloudflared"
 	"github.com/authenticity-labs/snapi/internal/completion"
 	"github.com/authenticity-labs/snapi/internal/connect"
 	"github.com/authenticity-labs/snapi/internal/discovery"
@@ -42,7 +43,7 @@ func Run(
 	stderr io.Writer,
 ) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: snapi <logon|organizations|logoff> [--registry <url>] | snapi <provider>:<resource> [action] | snapi local register <runtime> [--env <file>] | snapi local:<server>.<environment>.<type>-<instance> <action>")
+		return fmt.Errorf("usage: snapi <logon|organizations|logoff> [--registry <url>] | snapi <provider>:<resource> [action] | snapi local register <runtime> [--env <file>] | snapi local:<server>.<environment>.<type>-<instance> <action> | snapi cloudflare:<name>.tunnel <register|start|stop|restart|status|logs|unregister>")
 	}
 
 	switch args[0] {
@@ -87,6 +88,9 @@ func Run(
 	}
 	if strings.HasPrefix(strings.ToLower(args[0]), "local:") {
 		return runLocal(ctx, args, stdin, stdout, stderr)
+	}
+	if _, err := cloudflared.ParseReference(args[0]); err == nil {
+		return runCloudflaredService(ctx, args, stdin, stdout, stderr)
 	}
 
 	targetValue, err := target.Parse(args[0])

@@ -9,6 +9,7 @@ import (
 
 	"github.com/authenticity-labs/snapi/internal/buildscript"
 	"github.com/authenticity-labs/snapi/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/cloudflared"
 	"github.com/authenticity-labs/snapi/internal/model"
 	"github.com/authenticity-labs/snapi/internal/namespaces"
 	"github.com/authenticity-labs/snapi/internal/providers"
@@ -43,7 +44,16 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 		typed := strings.ToLower(parts[0])
 		if providers.IsProvider(typed) {
 			canonical, _ := providers.Normalize(typed)
-			return referenceCandidates(graph, canonical, typed, parts[1]), nil
+			values := referenceCandidates(graph, canonical, typed, parts[1])
+			if canonical == "cloudflare" {
+				tunnels, err := registeredTunnelCandidates(current)
+				if err != nil {
+					return nil, err
+				}
+				values = append(values, tunnels...)
+				values = uniqueSorted(values)
+			}
+			return values, nil
 		}
 		return nil, nil
 	case 2:
@@ -59,6 +69,9 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			}
 			return nil, nil
 		}
+		if _, err := cloudflared.ParseReference(words[0]); err == nil {
+			return filter([]string{"logs", "register", "restart", "start", "status", "stop", "unregister"}, words[1]), nil
+		}
 		graph, err := completionObjectGraph()
 		if err != nil {
 			return nil, err
@@ -73,6 +86,14 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			}
 		}
 	case 3:
+		if _, err := cloudflared.ParseReference(words[0]); err == nil {
+			switch words[1] {
+			case "logs":
+				return filter([]string{"--follow"}, words[2]), nil
+			case "register":
+				return filter([]string{"--cloudflared", "--token-file"}, words[2]), nil
+			}
+		}
 		if strings.HasPrefix(strings.ToLower(words[0]), "local:") && words[1] == "logs" {
 			return filter([]string{"--follow"}, words[2]), nil
 		}
@@ -112,6 +133,24 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 		}
 	}
 	return nil, nil
+}
+
+func registeredTunnelCandidates(prefix string) ([]string, error) {
+	root, err := registration.DefaultRoot()
+	if err != nil {
+		return nil, err
+	}
+	records, err := (cloudflared.Store{Root: root}).List()
+	if err != nil {
+		return nil, err
+	}
+	values := make([]string, 0, len(records))
+	for _, record := range records {
+		if strings.HasPrefix(record.Reference, strings.ToLower(prefix)) {
+			values = append(values, record.Reference)
+		}
+	}
+	return values, nil
 }
 
 func globalCandidates() []string {
@@ -259,6 +298,20 @@ func filter(values []string, prefix string) []string {
 		if strings.HasPrefix(value, prefix) {
 			out = append(out, value)
 		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func uniqueSorted(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, exists := seen[value]; exists {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
 	}
 	sort.Strings(out)
 	return out

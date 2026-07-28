@@ -266,6 +266,8 @@ entity type and class:
 - Cloudflare Workers-related resources, KV namespaces, D1 databases, R2
   buckets, Pages projects, tunnels, and zones through Wrangler plus the
   Wrangler-owned API token where the CLI has no inventory command.
+- OS-supervised connectors for remotely managed Cloudflare Tunnels, addressed
+  by a stable `cloudflare:<name>.tunnel` reference.
 - Amazon `connect`, `describe`, `status`, `diagnostics`, `start`, `stop`,
   `restart`, and structured instance/group log streaming.
 - Cache-only shell completion; interactive command execution performs the live
@@ -275,6 +277,63 @@ Provider-native coordinates stay inside the cached object and implementation
 graphs. Public references remain provider-neutral. See [DESIGN.md](DESIGN.md)
 for the architecture and [ACTIONS.md](ACTIONS.md) for the normalized action
 vocabulary.
+
+### Cloud-managed Tunnel Services
+
+SNAPI can register a `cloudflared` connector for a remotely managed Cloudflare
+Tunnel and control it with the same reference on every supported operating
+system:
+
+```bash
+snapi cloudflare:sand-lot.tunnel register --token-file /secure/path/tunnel-token
+
+snapi cloudflare:sand-lot.tunnel start
+snapi cloudflare:sand-lot.tunnel stop
+snapi cloudflare:sand-lot.tunnel restart
+snapi cloudflare:sand-lot.tunnel status
+snapi cloudflare:sand-lot.tunnel logs
+snapi cloudflare:sand-lot.tunnel logs --follow
+```
+
+The name is explicit: `sand-lot` comes from the reference supplied during
+registration. It is not guessed from a filename or discovered tunnel name.
+Registration is idempotent for that complete reference; registering it again
+replaces the existing OS service.
+
+The tunnel itself remains remotely managed. Routes, hostnames, and ingress
+configuration stay in Cloudflare. The local registration owns only the
+connector process, which runs:
+
+```text
+cloudflared tunnel run --token-file <SNAPI-owned-token-file>
+```
+
+Supply the run token through `--token-file`, the `TUNNEL_TOKEN` environment
+variable, or standard input. SNAPI copies it into:
+
+```text
+~/.cache/snapi/secrets/cloudflare/tunnels/sand-lot.token
+```
+
+That file is readable only by the current user. The token value is not embedded
+in the launchd plist, systemd unit, Task Scheduler definition, command output,
+or process argument list. On macOS, the LaunchAgent label is
+`snapi.cloudflare.sand-lot.tunnel`, and its runtime alias is:
+
+```text
+~/.cache/snapi/runtimes/cloudflare.sand-lot.tunnel
+```
+
+The equivalents on Linux and Windows use a systemd user service and a
+per-user Task Scheduler task. `unregister` removes the OS service, SNAPI
+registration record, and SNAPI-owned token copy:
+
+```bash
+snapi cloudflare:sand-lot.tunnel unregister
+```
+
+Anyone with the tunnel token can run the connector. Store the source token
+securely and rotate it in Cloudflare if it may have been exposed.
 
 ### Embedded Local Servers
 
@@ -434,9 +493,14 @@ Registration and runtime state:
 
 ```text
 ~/.cache/snapi/
+  cloudflared/
+    registrations/     # remotely managed tunnel connector registrations
   registrations/
   runtimes/             # macOS full-identity executable aliases
   run/
+  secrets/
+    cloudflare/
+      tunnels/          # private copies of tunnel run tokens
   state/
 ```
 

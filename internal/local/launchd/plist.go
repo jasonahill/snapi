@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"path/filepath"
+	"sort"
 
 	"github.com/authenticity-labs/snapi/internal/local"
 	"github.com/authenticity-labs/snapi/internal/registration"
@@ -45,17 +46,11 @@ func Plist(spec registration.Spec, record registration.Record, _ string) ([]byte
   <key>EnvironmentVariables</key>
   <dict>
 `)
-	environment := [][2]string{
-		{"SERVER_NAME", record.Server.Server},
-		{"SERVER_TYPE", record.Server.Type},
-		{"ENVIRONMENT", record.Server.Environment},
-		{"SERVER_INSTANCE", fmt.Sprintf("%02d", record.Server.Instance)},
-	}
-	for _, value := range environment {
+	for _, key := range sortedKeys(spec.Environment) {
 		output.WriteString("    <key>")
-		escape(&output, value[0])
+		escape(&output, key)
 		output.WriteString("</key>\n    <string>")
-		escape(&output, value[1])
+		escape(&output, spec.Environment[key])
 		output.WriteString("</string>\n")
 	}
 	output.WriteString(`  </dict>
@@ -77,6 +72,15 @@ func Plist(spec registration.Spec, record registration.Record, _ string) ([]byte
 </plist>
 `)
 	return output.Bytes(), nil
+}
+
+func sortedKeys(values map[string]string) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func escape(output *bytes.Buffer, value string) {

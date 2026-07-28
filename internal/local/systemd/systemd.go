@@ -37,7 +37,9 @@ func New(cacheRoot string) Provider {
 // unitName is the systemd unit filename for a reference. systemd reserves "@"
 // for template units and treats "/" as a path separator, so the reference's
 // dots are kept and nothing else is introduced.
-func unitName(ref string) string { return "snapi-" + strings.ReplaceAll(ref, "/", "-") + ".service" }
+func unitName(ref string) string {
+	return "snapi-" + strings.ReplaceAll(ref, "/", "-") + ".service"
+}
 
 func (p Provider) systemctl(ctx context.Context, args ...string) ([]byte, error) {
 	return p.Runner.Run(ctx, "systemctl", append([]string{"--user"}, args...)...)
@@ -48,7 +50,10 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 	if err != nil {
 		return registration.Record{}, err
 	}
-	name := unitName(spec.Reference())
+	name := spec.Label(strings.TrimSuffix(unitName(spec.Reference()), ".service"))
+	if !strings.HasSuffix(name, ".service") {
+		name += ".service"
+	}
 	unit := filepath.Join(home, ".config", "systemd", "user", name)
 	record := registration.Record{
 		Reference: spec.Reference(),

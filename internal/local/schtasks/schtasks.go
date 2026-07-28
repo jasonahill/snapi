@@ -48,7 +48,10 @@ func taskName(ref string) string { return `\snapi\` + ref }
 
 func (p Provider) Register(ctx context.Context, spec registration.Spec) (registration.Record, error) {
 	name := taskName(spec.Reference())
-	definition := filepath.Join(p.CacheRoot, "tasks", spec.Reference()+".xml")
+	if spec.ServiceLabel != "" {
+		name = `\snapi\` + spec.ServiceLabel
+	}
+	definition := filepath.Join(p.CacheRoot, "tasks", spec.RuntimeIdentity()+".xml")
 	record := registration.Record{
 		Reference: spec.Reference(),
 		Server:    spec.Server,

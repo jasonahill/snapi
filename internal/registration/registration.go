@@ -16,10 +16,11 @@ import (
 // label it answers to, and the unit file backing it. Nothing more is persisted,
 // because nothing more is needed to start, stop, inspect, or remove it.
 type Provider struct {
-	Kind   string `json:"kind"`             // launchd | systemd | schtasks
-	Domain string `json:"domain,omitempty"` // launchd: gui/<uid>
-	Label  string `json:"label"`
-	Unit   string `json:"unit"` // plist, .service, or task path
+	Kind         string `json:"kind"`             // launchd | systemd | schtasks
+	Domain       string `json:"domain,omitempty"` // launchd: gui/<uid>
+	Label        string `json:"label"`
+	Unit         string `json:"unit"` // plist, .service, or task path
+	RuntimeAlias string `json:"runtimeAlias,omitempty"`
 }
 
 // Record is the persisted registration. It deliberately holds only the
@@ -37,21 +38,47 @@ type Record struct {
 	Provider  Provider                 `json:"provider"`
 }
 
-// Spec is the input to registration: everything required to write a unit file,
-// none of which is persisted afterwards.
+// Spec is the input to supervisor registration: everything required to write a
+// unit file, none of which is persisted afterwards. Server is populated for a
+// local server; other supervised resource types provide explicit public
+// reference, label, and runtime identity values.
 type Spec struct {
 	Server           reference.LocalReference
+	PublicReference  string
+	ServiceLabel     string
+	RuntimeName      string
 	Executable       string
 	Arguments        []string
 	WorkingDirectory string
-	// Environment is the identity handed to the supervised process. A
-	// supervised agent inherits nothing else, so a server must load its own
-	// configuration from disk relative to WorkingDirectory.
+	// Environment contains only values explicitly handed to the supervised
+	// process. A supervised agent inherits nothing else.
 	Environment map[string]string
 }
 
-// Reference is the canonical local reference for this spec.
-func (s Spec) Reference() string { return s.Server.String() }
+// Reference returns the spec's canonical public reference.
+func (s Spec) Reference() string {
+	if s.PublicReference != "" {
+		return s.PublicReference
+	}
+	return s.Server.String()
+}
+
+// Label returns an explicit supervisor label or the provider's default.
+func (s Spec) Label(defaultLabel string) string {
+	if s.ServiceLabel != "" {
+		return s.ServiceLabel
+	}
+	return defaultLabel
+}
+
+// RuntimeIdentity returns the safe filename identity used for runtime aliases
+// and supervisor definition state.
+func (s Spec) RuntimeIdentity() string {
+	if s.RuntimeName != "" {
+		return s.RuntimeName
+	}
+	return s.Server.Identity()
+}
 
 type Store struct{ Root string }
 

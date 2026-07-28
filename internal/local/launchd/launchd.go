@@ -52,7 +52,7 @@ func (p Provider) target(record registration.Record) string {
 // must carry the complete SNAPI identity instead of leaking an arbitrary build
 // artifact or wrapper name into System Settings.
 func (p Provider) runtimeAlias(spec registration.Spec) string {
-	return filepath.Join(p.CacheRoot, "runtimes", spec.Server.Identity())
+	return filepath.Join(p.CacheRoot, "runtimes", spec.RuntimeIdentity())
 }
 
 func (p Provider) installRuntimeAlias(spec registration.Spec) (string, error) {
@@ -80,7 +80,7 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 	if err != nil {
 		return registration.Record{}, err
 	}
-	label := spec.Server.LaunchdLabel()
+	label := spec.Label(spec.Server.LaunchdLabel())
 	record := registration.Record{
 		Reference: spec.Reference(),
 		Server:    spec.Server,
@@ -95,6 +95,7 @@ func (p Provider) Register(ctx context.Context, spec registration.Spec) (registr
 	if err != nil {
 		return registration.Record{}, err
 	}
+	record.Provider.RuntimeAlias = alias
 	registeredSpec := spec
 	registeredSpec.Executable = alias
 	data, err := Plist(registeredSpec, record, p.CacheRoot)
@@ -135,7 +136,10 @@ func (p Provider) Unregister(ctx context.Context, record registration.Record) er
 	if err := os.Remove(record.Provider.Unit); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	alias := filepath.Join(p.CacheRoot, "runtimes", record.Server.Identity())
+	alias := record.Provider.RuntimeAlias
+	if alias == "" {
+		alias = filepath.Join(p.CacheRoot, "runtimes", record.Server.Identity())
+	}
 	if err := os.Remove(alias); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

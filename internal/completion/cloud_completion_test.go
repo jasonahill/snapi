@@ -2,11 +2,14 @@ package completion
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/authenticity-labs/snapi/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/cloudflared"
 	"github.com/authenticity-labs/snapi/internal/model"
+	"github.com/authenticity-labs/snapi/internal/registration"
 )
 
 func TestCandidatesShowCanonicalProviderPrefixesOnly(t *testing.T) {
@@ -128,6 +131,49 @@ func TestCandidatesCompleteFlavorOnlyAfterConnect(t *testing.T) {
 		t.Fatalf("Candidates describe: %v", err)
 	}
 	assertNotContains(t, describeValues, "--flavor")
+}
+
+func TestCandidatesCompleteRegisteredCloudflareTunnelLifecycle(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := filepath.Join(home, ".cache", "snapi")
+	spec, err := cloudflared.Spec("sand-lot", "/usr/local/bin/cloudflared", filepath.Join(root, "sand-lot.token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := cloudflared.Store{Root: root}
+	if err := store.Save(cloudflared.Record{
+		Reference: spec.Reference(),
+		Name:      "sand-lot",
+		TokenFile: filepath.Join(root, "sand-lot.token"),
+		Provider: registration.Provider{
+			Kind:  "launchd",
+			Label: spec.ServiceLabel,
+			Unit:  "/tmp/sand-lot.plist",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	references, err := Candidates(context.Background(), []string{"cloudflare:sand"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, references, "cloudflare:sand-lot.tunnel")
+
+	actions, err := Candidates(context.Background(), []string{"cloudflare:sand-lot.tunnel", "st"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, actions, "start")
+	assertContains(t, actions, "status")
+	assertContains(t, actions, "stop")
+
+	flags, err := Candidates(context.Background(), []string{"cloudflare:sand-lot.tunnel", "logs", "--"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, flags, "--follow")
 }
 
 func TestZshStrategyIsColonAware(t *testing.T) {

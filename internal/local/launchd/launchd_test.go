@@ -54,6 +54,12 @@ func testRecord(t *testing.T) (registration.Spec, registration.Record, string) {
 			Executable:       filepath.Join(runtimeDirectory, "heir-fair"),
 			Arguments:        []string{"serve", "--message=<ready>"},
 			WorkingDirectory: runtimeDirectory,
+			Environment: map[string]string{
+				"SERVER_NAME":     "heir-fair",
+				"SERVER_TYPE":     "app",
+				"ENVIRONMENT":     "sand",
+				"SERVER_INSTANCE": "01",
+			},
 		}, registration.Record{
 			Reference: ref.String(),
 			Server:    ref,
@@ -131,6 +137,51 @@ func TestRegisterWritesPlistAndBootstraps(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "<string>"+alias+"</string>") {
 		t.Fatalf("plist does not execute canonical runtime alias %q", alias)
+	}
+}
+
+func TestRegisterUsesCloudflareTunnelIdentityWithoutServerEnvironment(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	spec, _, root := testRecord(t)
+	spec.PublicReference = "cloudflare:sand-lot.tunnel"
+	spec.ServiceLabel = "snapi.cloudflare.sand-lot.tunnel"
+	spec.RuntimeName = "cloudflare.sand-lot.tunnel"
+	spec.Arguments = []string{"tunnel", "run", "--token-file", filepath.Join(root, "sand-lot.token")}
+	spec.Environment = map[string]string{}
+	if err := os.MkdirAll(filepath.Dir(spec.Executable), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spec.Executable, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runner := &fakeRunner{}
+	provider := Provider{Runner: runner, UID: 501, CacheRoot: root, AgentsDir: filepath.Join(root, "LaunchAgents")}
+	record, err := provider.Register(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Reference != "cloudflare:sand-lot.tunnel" {
+		t.Fatalf("reference = %q", record.Reference)
+	}
+	if record.Provider.Label != "snapi.cloudflare.sand-lot.tunnel" {
+		t.Fatalf("label = %q", record.Provider.Label)
+	}
+	wantAlias := filepath.Join(root, "runtimes", "cloudflare.sand-lot.tunnel")
+	if record.Provider.RuntimeAlias != wantAlias {
+		t.Fatalf("runtime alias = %q, want %q", record.Provider.RuntimeAlias, wantAlias)
+	}
+	data, err := os.ReadFile(record.Provider.Unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	for _, expected := range []string{"<string>tunnel</string>", "<string>run</string>", "<string>--token-file</string>"} {
+		if !strings.Contains(content, expected) {
+			t.Errorf("plist does not contain %q", expected)
+		}
+	}
+	if strings.Contains(content, "SERVER_NAME") || strings.Contains(content, "TUNNEL_TOKEN") {
+		t.Fatal("plist contains server identity or tunnel token environment")
 	}
 }
 

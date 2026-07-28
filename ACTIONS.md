@@ -138,3 +138,12 @@ Pipeline entity types include `release`, `window`, `deployment`, `migration`, `d
 - `docker:*`: image, container, volume, network, registry
 - `postgres:*`: database, schema, migration, backup, restore
 - `redis:*`: instance, backup, restore, metrics
+
+## Cloudflare Tunnel Connector Lifecycle
+
+A remotely managed Cloudflare Tunnel connector uses the concrete reference
+`cloudflare:<name>.tunnel`. SNAPI implements `register`, `start`, `stop`,
+`restart`, `status`, `logs`, and `unregister` for this reference through the
+host's per-user service supervisor. These actions control the local
+`cloudflared` connector; they do not mutate the tunnel's Cloudflare-managed
+routes or ingress configuration.

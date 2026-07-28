@@ -107,7 +107,12 @@ Examples:
 amazon:heirfair.prod.app
 amazon:heirfair.prod.app-01
 cloudflare:heirfair.prod.pages
+cloudflare:sand-lot.tunnel
 ```
+
+The `.tunnel` form is also the lifecycle identity of a locally supervised
+connector for a remotely managed Cloudflare Tunnel. It is intentionally the
+same reference for registration, service control, status, and logs.
 
 Provider-managed compute instances should carry metadata tags or labels for `application`, `environment`, `type`, `instance`, and `group`. The provider-native ID remains the execution authority and stays in the internal `reference` field. If metadata is absent, adapters may parse a valid provider `Name` such as `heirfair.prod.app-01`; otherwise SNAPI preserves a legacy fallback ID and treats it as unclassified.
 
