@@ -91,7 +91,7 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			case "logs":
 				return filter([]string{"--follow"}, words[2]), nil
 			case "register":
-				return filter([]string{"--cloudflared", "--token-file"}, words[2]), nil
+				return filter([]string{"--cloudflared", "--token-file", "--token-prompt"}, words[2]), nil
 			}
 		}
 		if strings.HasPrefix(strings.ToLower(words[0]), "local:") && words[1] == "logs" {

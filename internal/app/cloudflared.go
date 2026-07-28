@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/authenticity-labs/snapi/internal/local"
 	"github.com/authenticity-labs/snapi/internal/registration"
 	"github.com/authenticity-labs/snapi/internal/runtimecheck"
+	"github.com/charmbracelet/x/term"
 )
 
 func runCloudflaredService(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -128,20 +130,32 @@ func registerCloudflaredService(
 	stderr io.Writer,
 ) error {
 	var tokenPath, executable string
+	tokenPrompt := false
 	for i := 2; i < len(args); i++ {
 		switch args[i] {
+		case "--token-prompt":
+			if tokenPrompt || tokenPath != "" {
+				return cloudflaredUsage(args[0])
+			}
+			tokenPrompt = true
 		case "--token-file":
-			if tokenPath != "" || i+1 >= len(args) {
+			if tokenPrompt || tokenPath != "" || i+1 >= len(args) {
 				return cloudflaredUsage(args[0])
 			}
 			i++
 			tokenPath = args[i]
+			if strings.TrimSpace(tokenPath) == "" {
+				return fmt.Errorf("--token-file requires a path")
+			}
 		case "--cloudflared":
 			if executable != "" || i+1 >= len(args) {
 				return cloudflaredUsage(args[0])
 			}
 			i++
 			executable = args[i]
+			if strings.TrimSpace(executable) == "" {
+				return fmt.Errorf("--cloudflared requires a path")
+			}
 		default:
 			return cloudflaredUsage(args[0])
 		}
@@ -166,7 +180,7 @@ func registerCloudflaredService(
 				existing.Reference, existing.Provider.Kind, kind, runtime.GOOS)
 		}
 	}
-	tokenSource, closeSource, err := tunnelTokenSource(tokenPath, stdin, stderr)
+	tokenSource, closeSource, err := tunnelTokenSource(tokenPrompt, tokenPath, stdin, stderr)
 	if err != nil {
 		return err
 	}
@@ -212,7 +226,20 @@ func registerCloudflaredService(
 	return json.NewEncoder(stdout).Encode(record)
 }
 
-func tunnelTokenSource(path string, stdin io.Reader, stderr io.Writer) (io.Reader, func() error, error) {
+func tunnelTokenSource(prompt bool, path string, stdin io.Reader, stderr io.Writer) (io.Reader, func() error, error) {
+	if prompt {
+		file, ok := stdin.(*os.File)
+		if !ok || !runtimecheck.IsInteractive(file) {
+			return nil, nil, fmt.Errorf("--token-prompt requires an interactive terminal")
+		}
+		fmt.Fprint(stderr, "Cloudflare tunnel token: ")
+		token, err := term.ReadPassword(file.Fd())
+		fmt.Fprintln(stderr)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read Cloudflare tunnel token: %w", err)
+		}
+		return bytes.NewReader(token), nil, nil
+	}
 	if path != "" {
 		absolute, err := filepath.Abs(path)
 		if err != nil {
@@ -228,7 +255,7 @@ func tunnelTokenSource(path string, stdin io.Reader, stderr io.Writer) (io.Reade
 		return strings.NewReader(token), nil, nil
 	}
 	if file, ok := stdin.(*os.File); ok && runtimecheck.IsInteractive(file) {
-		fmt.Fprint(stderr, "Cloudflare tunnel token: ")
+		return nil, nil, fmt.Errorf("interactive token entry requires --token-prompt")
 	}
 	return stdin, nil, nil
 }
@@ -256,5 +283,5 @@ func resolveCloudflared(value string) (string, error) {
 }
 
 func cloudflaredUsage(ref string) error {
-	return fmt.Errorf("usage: snapi %s register [--token-file <path>] [--cloudflared <path>] | snapi %s <start|stop|restart|status|logs [--follow]|unregister>", ref, ref)
+	return fmt.Errorf("usage: snapi %s register [--token-prompt | --token-file <path>] [--cloudflared <path>] | snapi %s <start|stop|restart|status|logs [--follow]|unregister>", ref, ref)
 }

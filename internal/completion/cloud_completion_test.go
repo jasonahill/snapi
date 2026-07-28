@@ -174,6 +174,13 @@ func TestCandidatesCompleteRegisteredCloudflareTunnelLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertContains(t, flags, "--follow")
+
+	registerFlags, err := Candidates(context.Background(), []string{"cloudflare:sand-lot.tunnel", "register", "--token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContains(t, registerFlags, "--token-file")
+	assertContains(t, registerFlags, "--token-prompt")
 }
 
 func TestZshStrategyIsColonAware(t *testing.T) {

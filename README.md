@@ -286,6 +286,7 @@ system:
 
 ```bash
 snapi cloudflare:sand-lot.tunnel register --token-file /secure/path/tunnel-token
+snapi cloudflare:sand-lot.tunnel register --token-prompt
 
 snapi cloudflare:sand-lot.tunnel start
 snapi cloudflare:sand-lot.tunnel stop
@@ -308,8 +309,10 @@ connector process, which runs:
 cloudflared tunnel run --token-file <SNAPI-owned-token-file>
 ```
 
-Supply the run token through `--token-file`, the `TUNNEL_TOKEN` environment
-variable, or standard input. SNAPI copies it into:
+Supply the run token through the no-echo interactive `--token-prompt`,
+`--token-file`, the `TUNNEL_TOKEN` environment variable, or standard input.
+`--token-prompt` and `--token-file` are mutually exclusive. SNAPI copies the
+credential into:
 
 ```text
 ~/.cache/snapi/secrets/cloudflare/tunnels/sand-lot.token
@@ -317,8 +320,8 @@ variable, or standard input. SNAPI copies it into:
 
 That file is readable only by the current user. The token value is not embedded
 in the launchd plist, systemd unit, Task Scheduler definition, command output,
-or process argument list. On macOS, the LaunchAgent label is
-`snapi.cloudflare.sand-lot.tunnel`, and its runtime alias is:
+or the long-running `cloudflared` process arguments. On macOS, the LaunchAgent
+label is `snapi.cloudflare.sand-lot.tunnel`, and its runtime alias is:
 
 ```text
 ~/.cache/snapi/runtimes/cloudflare.sand-lot.tunnel
@@ -334,6 +337,10 @@ snapi cloudflare:sand-lot.tunnel unregister
 
 Anyone with the tunnel token can run the connector. Store the source token
 securely and rotate it in Cloudflare if it may have been exposed.
+`--token-prompt` reads without echo and keeps the credential out of shell
+history and process arguments. Use `--token-file`, `TUNNEL_TOKEN`, or standard
+input for non-interactive automation. The credential is never placed in the
+long-running `cloudflared` process arguments.
 
 ### Embedded Local Servers
 
