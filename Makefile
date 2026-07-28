@@ -1,4 +1,4 @@
-.PHONY: build install test clean
+.PHONY: build install test vet clean
 
 build:
 	go build -o bin/snapi ./cmd/snapi
@@ -8,6 +8,9 @@ install:
 
 test:
 	go test ./...
+
+vet:
+	go vet ./...
 
 clean:
 	rm -rf bin
