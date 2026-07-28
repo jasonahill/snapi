@@ -1,114 +1,98 @@
 package discovery
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"sort"
-	"strings"
+	"time"
 
 	"github.com/authenticity-labs/snapi/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/implementations"
 	"github.com/authenticity-labs/snapi/internal/model"
+	"github.com/authenticity-labs/snapi/internal/namespaces"
+	"github.com/authenticity-labs/snapi/internal/provider/amazon"
+	"github.com/authenticity-labs/snapi/internal/provider/cloudflare"
+	"github.com/authenticity-labs/snapi/internal/providers"
 )
 
-type awsRow struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Zone   string `json:"zone"`
-	Status string `json:"status"`
-}
+func All(ctx context.Context, force bool) (model.ObjectGraph, error) {
+	if err := cache.SaveNamespaceGraph(namespaces.Graph()); err != nil {
+		return model.ObjectGraph{}, err
+	}
+	if err := cache.SaveProviderGraph(providers.Graph()); err != nil {
+		return model.ObjectGraph{}, err
+	}
+	if err := cache.SaveImplementationGraph(implementations.Graph()); err != nil {
+		return model.ObjectGraph{}, err
+	}
 
-func All(ctx context.Context, force bool) (model.Cache, error) {
 	if !force {
-		if cached, err := cache.Load(); err == nil && cache.Fresh(cached) {
-			return cached, nil
+		if graph, err := cache.LoadObjectGraph(); err == nil && cache.ObjectGraphFresh(graph) {
+			return graph, nil
 		}
 	}
-	objects, err := discoverAmazon(ctx)
-	if err != nil {
-		return model.Cache{}, err
+
+	objects := []model.Object{}
+	var failures []string
+	successes := 0
+
+	for _, discover := range []func(context.Context) ([]model.Object, error){
+		amazon.Discover,
+		cloudflare.Discover,
+	} {
+		discovered, err := discover(ctx)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		successes++
+		objects = append(objects, discovered...)
 	}
-	result := model.Cache{Objects: objects}
-	if err := cache.Save(result); err != nil {
-		return model.Cache{}, err
+
+	if successes == 0 && len(failures) > 0 {
+		return model.ObjectGraph{}, fmt.Errorf("discovery failed: %s", failures[0])
 	}
-	return cache.Load()
+
+	graph := model.ObjectGraph{GeneratedAt: time.Now().UTC(), Objects: objects}
+	if err := cache.SaveObjectGraph(graph); err != nil {
+		return model.ObjectGraph{}, err
+	}
+
+	return graph, nil
 }
 
-func Find(ctx context.Context, provider, resource string) (model.Object, error) {
-	cached, err := All(ctx, false)
-	if err == nil {
-		for _, object := range cached.Objects {
-			if object.Provider == provider && object.ID == resource {
+func Find(ctx context.Context, namespace, resource string) (model.Object, error) {
+	if graph, err := cache.LoadObjectGraph(); err == nil {
+		for _, object := range graph.Objects {
+			if object.Namespace == namespace && object.ID == resource {
 				return object, nil
 			}
 		}
 	}
-	fresh, err := All(ctx, true)
-	if err != nil {
-		return model.Object{}, err
-	}
-	for _, object := range fresh.Objects {
-		if object.Provider == provider && object.ID == resource {
-			return object, nil
+
+	if graph, err := All(ctx, false); err == nil {
+		for _, object := range graph.Objects {
+			if object.Namespace == namespace && object.ID == resource {
+				return object, nil
+			}
 		}
 	}
-	return model.Object{}, fmt.Errorf("%s:%s was not discovered", provider, resource)
-}
 
-func discoverAmazon(ctx context.Context) ([]model.Object, error) {
-	if _, err := exec.LookPath("aws"); err != nil {
-		return nil, fmt.Errorf("AWS CLI was not found in PATH")
-	}
-	region := strings.TrimSpace(os.Getenv("AWS_REGION"))
-	if region == "" {
-		region = strings.TrimSpace(os.Getenv("AWS_DEFAULT_REGION"))
-	}
-	if region == "" {
-		out, err := run(ctx, "aws", "configure", "get", "region")
+	switch namespace {
+	case "amazon":
+		object, err := amazon.DiscoverOne(ctx, resource)
 		if err != nil {
-			return nil, err
+			return model.Object{}, err
 		}
-		region = strings.TrimSpace(string(out))
-	}
-	if region == "" {
-		return nil, fmt.Errorf("AWS region is not configured")
-	}
-	query := `Reservations[].Instances[].{id:InstanceId,name:Tags[?Key=='Name']|[0].Value,zone:Placement.AvailabilityZone,status:State.Name}`
-	out, err := run(ctx, "aws", "ec2", "describe-instances", "--region", region, "--query", query, "--output", "json")
-	if err != nil {
-		return nil, err
-	}
-	var rows []awsRow
-	if err := json.Unmarshal(out, &rows); err != nil {
-		return nil, err
-	}
-	objects := make([]model.Object, 0, len(rows))
-	for _, row := range rows {
-		if row.Name == "" {
-			continue
+		_, _ = All(ctx, true)
+		return object, nil
+	case "cloudflare":
+		object, err := cloudflare.DiscoverOne(ctx, resource)
+		if err != nil {
+			return model.Object{}, err
 		}
-		objects = append(objects, model.Object{ID: row.Name, Provider: "amazon", Kind: "compute.instance", Reference: row.ID, Region: region, Zone: row.Zone, Status: row.Status, Actions: []string{"connect"}, DefaultAction: "connect", Flavors: []string{"eice"}})
+		_, _ = All(ctx, true)
+		return object, nil
+	default:
+		return model.Object{}, fmt.Errorf("namespace %q discovery is not implemented", namespace)
 	}
-	sort.Slice(objects, func(i, j int) bool { return objects[i].ID < objects[j].ID })
-	return objects, nil
-}
-
-func run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Env = os.Environ()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, fmt.Errorf("%s", msg)
-	}
-	return stdout.Bytes(), nil
 }

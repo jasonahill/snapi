@@ -258,7 +258,23 @@ The current Go implementation provides an embedded library for local Go servers 
 snapi <provider>:<resource> [action] [--flavor <flavor>]
 ```
 
-The implemented action is `connect`. Amazon EC2 Instance Connect Endpoint is the first supported transport.
+The cloud layer discovers a normalized object graph and dispatches actions by
+entity type and class:
+
+- Amazon EC2 instances and logical groups, Route 53 domains, and CloudWatch log
+  groups across configured profiles and regions.
+- Cloudflare Workers-related resources, KV namespaces, D1 databases, R2
+  buckets, Pages projects, tunnels, and zones through Wrangler plus the
+  Wrangler-owned API token where the CLI has no inventory command.
+- Amazon `connect`, `describe`, `status`, `diagnostics`, `start`, `stop`,
+  `restart`, and structured instance/group log streaming.
+- Cache-only shell completion; interactive command execution performs the live
+  provider verification required by the selected action.
+
+Provider-native coordinates stay inside the cached object and implementation
+graphs. Public references remain provider-neutral. See [DESIGN.md](DESIGN.md)
+for the architecture and [ACTIONS.md](ACTIONS.md) for the normalized action
+vocabulary.
 
 ### Embedded Local Servers
 

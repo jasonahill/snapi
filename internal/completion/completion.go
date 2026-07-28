@@ -2,46 +2,50 @@ package completion
 
 import (
 	"context"
+	"errors"
+	"os"
 	"sort"
 	"strings"
 
 	"github.com/authenticity-labs/snapi/internal/buildscript"
-	"github.com/authenticity-labs/snapi/internal/discovery"
+	"github.com/authenticity-labs/snapi/internal/cache"
+	"github.com/authenticity-labs/snapi/internal/model"
+	"github.com/authenticity-labs/snapi/internal/namespaces"
+	"github.com/authenticity-labs/snapi/internal/providers"
 	"github.com/authenticity-labs/snapi/internal/reference"
 	"github.com/authenticity-labs/snapi/internal/registration"
 	"github.com/authenticity-labs/snapi/internal/target"
 )
 
+const maxCandidates = 50
+
 func Candidates(ctx context.Context, words []string) ([]string, error) {
+	_ = ctx
 	if len(words) >= 3 && strings.HasPrefix(strings.ToLower(words[0]), "local:") && words[1] == "build" {
 		return buildCandidates(words[2:]), nil
 	}
 	switch len(words) {
 	case 0:
-		return []string{"amazon:", "aws:", "cloudflare:", "cf:", "gcp:", "google:", "local:", "logoff", "logon", "organizations"}, nil
+		return globalCandidates(), nil
 	case 1:
 		current := words[0]
 		if !strings.Contains(current, ":") {
-			return filter([]string{"amazon:", "aws:", "cloudflare:", "cf:", "gcp:", "google:", "local:", "logoff", "logon", "organizations"}, current), nil
+			return filter(globalCandidates(), current), nil
 		}
 		if strings.HasPrefix(strings.ToLower(current), "local:") {
 			return localReferences(current)
 		}
-		state, err := discovery.All(ctx, false)
+		graph, err := completionObjectGraph()
 		if err != nil {
 			return nil, err
 		}
 		parts := strings.SplitN(current, ":", 2)
-		provider := target.NormalizeProvider(parts[0])
-		prefix := parts[1]
-		var values []string
-		for _, object := range state.Objects {
-			if object.Provider == provider && strings.HasPrefix(object.ID, prefix) {
-				values = append(values, parts[0]+":"+object.ID)
-			}
+		typed := strings.ToLower(parts[0])
+		if providers.IsProvider(typed) {
+			canonical, _ := providers.Normalize(typed)
+			return referenceCandidates(graph, canonical, typed, parts[1]), nil
 		}
-		sort.Strings(values)
-		return values, nil
+		return nil, nil
 	case 2:
 		if words[0] == "logon" || words[0] == "logoff" || words[0] == "logout" || words[0] == "organizations" {
 			return filter([]string{"--registry"}, words[1]), nil
@@ -55,7 +59,7 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			}
 			return nil, nil
 		}
-		state, err := discovery.All(ctx, false)
+		graph, err := completionObjectGraph()
 		if err != nil {
 			return nil, err
 		}
@@ -63,8 +67,8 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 		if err != nil {
 			return nil, nil
 		}
-		for _, object := range state.Objects {
-			if object.Provider == t.Provider && object.ID == t.Resource {
+		for _, object := range graph.Objects {
+			if object.Namespace == t.Namespace && object.ID == t.Resource {
 				return filter(object.Actions, words[1]), nil
 			}
 		}
@@ -72,12 +76,8 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 		if strings.HasPrefix(strings.ToLower(words[0]), "local:") && words[1] == "logs" {
 			return filter([]string{"--follow"}, words[2]), nil
 		}
-		if strings.HasPrefix("--flavor", words[2]) {
-			return []string{"--flavor"}, nil
-		}
-	case 4:
-		if words[2] == "--flavor" {
-			state, err := discovery.All(ctx, false)
+		if words[1] == "logs" {
+			graph, err := completionObjectGraph()
 			if err != nil {
 				return nil, err
 			}
@@ -85,14 +85,111 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			if err != nil {
 				return nil, nil
 			}
-			for _, object := range state.Objects {
-				if object.Provider == t.Provider && object.ID == t.Resource {
+			for _, object := range graph.Objects {
+				if object.Namespace == t.Namespace && object.ID == t.Resource {
+					return filter(object.LogChannels, words[2]), nil
+				}
+			}
+		}
+		if words[1] == "connect" && strings.HasPrefix("--flavor", words[2]) {
+			return []string{"--flavor"}, nil
+		}
+	case 4:
+		if words[2] == "--flavor" {
+			graph, err := completionObjectGraph()
+			if err != nil {
+				return nil, err
+			}
+			t, err := target.Parse(words[0])
+			if err != nil {
+				return nil, nil
+			}
+			for _, object := range graph.Objects {
+				if object.Namespace == t.Namespace && object.ID == t.Resource {
 					return filter(object.Flavors, words[3]), nil
 				}
 			}
 		}
 	}
 	return nil, nil
+}
+
+func globalCandidates() []string {
+	values := namespaces.CanonicalPrefixes()
+	values = append(values, "local:", "logoff", "logon", "organizations")
+	sort.Strings(values)
+	return values
+}
+
+func referenceCandidates(graph model.ObjectGraph, canonicalProvider, typedProvider, prefix string) []string {
+	candidates := map[string]struct{}{}
+	for _, object := range graph.Objects {
+		if object.Namespace != canonicalProvider {
+			continue
+		}
+		if candidate, ok := stagedReferenceCandidate(object.ID, prefix); ok {
+			candidates[typedProvider+":"+candidate] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(candidates))
+	for candidate := range candidates {
+		out = append(out, candidate)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		left := strings.TrimPrefix(out[i], typedProvider+":")
+		right := strings.TrimPrefix(out[j], typedProvider+":")
+		leftRef, leftOK := reference.ParseLocal(left)
+		rightRef, rightOK := reference.ParseLocal(right)
+		if leftOK && rightOK && leftRef.Application == rightRef.Application && leftRef.Environment == rightRef.Environment && leftRef.Type == rightRef.Type {
+			if leftRef.Kind != rightRef.Kind {
+				return leftRef.Kind == reference.Type
+			}
+		}
+		return out[i] < out[j]
+	})
+	if len(out) > maxCandidates {
+		out = out[:maxCandidates]
+	}
+	return out
+}
+
+func stagedReferenceCandidate(id, prefix string) (string, bool) {
+	if ref, ok := reference.ParseLocal(id); ok {
+		return stagedCanonicalCandidate(ref, prefix)
+	}
+	if strings.HasPrefix(id, prefix) {
+		return id, true
+	}
+	return "", false
+}
+
+func stagedCanonicalCandidate(ref reference.Reference, prefix string) (string, bool) {
+	id := ref.Application + "." + ref.Environment + "."
+	if ref.Kind == reference.Type {
+		id += ref.Type
+	} else {
+		id += ref.Instance
+	}
+	if !strings.HasPrefix(id, prefix) {
+		return "", false
+	}
+
+	switch dots := strings.Count(prefix, "."); {
+	case prefix == "" || dots == 0:
+		return ref.Application + ".", true
+	case dots == 1:
+		return ref.Application + "." + ref.Environment + ".", true
+	default:
+		return id, true
+	}
+}
+
+func completionObjectGraph() (model.ObjectGraph, error) {
+	graph, err := cache.LoadObjectGraph()
+	if errors.Is(err, os.ErrNotExist) {
+		return model.ObjectGraph{}, nil
+	}
+	return graph, err
 }
 
 func localReferences(prefix string) ([]string, error) {

@@ -20,5 +20,7 @@ coverage.out
 .env.local
 
 # Temporary
+.cache/
+.wrangler/
 *.tmp
 *.bak

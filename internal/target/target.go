@@ -2,51 +2,34 @@ package target
 
 import (
 	"fmt"
+	"github.com/authenticity-labs/snapi/internal/namespaces"
+	"github.com/authenticity-labs/snapi/internal/providers"
 	"strings"
 )
 
 type Target struct {
-	Provider string
-	Resource string
+	Original  string
+	Namespace string
+	Resource  string
+	Provider  string
 }
 
 func Parse(value string) (Target, error) {
 	parts := strings.SplitN(value, ":", 2)
 	if len(parts) != 2 {
-		return Target{}, fmt.Errorf("invalid target %q: expected provider:resource", value)
+		return Target{}, fmt.Errorf("invalid target %q: expected provider:instance", value)
 	}
-
-	provider := NormalizeProvider(strings.TrimSpace(parts[0]))
+	ns := strings.ToLower(strings.TrimSpace(parts[0]))
 	resource := strings.TrimSpace(parts[1])
-
-	if provider == "" {
-		return Target{}, fmt.Errorf("target provider cannot be empty")
+	if ns == "" || resource == "" {
+		return Target{}, fmt.Errorf("invalid target %q", value)
 	}
-	if resource == "" {
-		return Target{}, fmt.Errorf("target resource cannot be empty")
+	if providers.IsProvider(ns) {
+		provider, _ := providers.Normalize(ns)
+		return Target{Original: value, Namespace: provider, Resource: resource, Provider: provider}, nil
 	}
-
-	switch provider {
-	case "amazon", "google", "cloudflare":
-	default:
-		return Target{}, fmt.Errorf("unsupported provider %q", parts[0])
+	if namespaces.IsCapability(ns) {
+		return Target{Original: value, Namespace: ns, Resource: resource}, nil
 	}
-
-	return Target{
-		Provider: provider,
-		Resource: resource,
-	}, nil
-}
-
-func NormalizeProvider(value string) string {
-	switch strings.ToLower(value) {
-	case "aws", "amazon":
-		return "amazon"
-	case "gcp", "google":
-		return "google"
-	case "cf", "cloudflare":
-		return "cloudflare"
-	default:
-		return strings.ToLower(value)
-	}
+	return Target{}, fmt.Errorf("unsupported namespace %q", ns)
 }
