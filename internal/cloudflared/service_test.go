@@ -9,17 +9,30 @@ import (
 	"github.com/authenticity-labs/snapi/internal/registration"
 )
 
-func TestParseReferenceRequiresTunnelSuffix(t *testing.T) {
-	name, err := ParseReference("cloudflare:sand-lot.tunnel")
+func TestParseReferenceSelectsTheTunnelResource(t *testing.T) {
+	if err := ParseReference("cloudflare:tunnel"); err != nil {
+		t.Fatal(err)
+	}
+	// The selector names the resource kind only. The old compound form, and
+	// anything that is not this resource, are both rejected.
+	for _, value := range []string{"cloudflare:sand-lot.tunnel", "cloudflare:", "cloudflare:zone", "local:tunnel"} {
+		if err := ParseReference(value); err == nil {
+			t.Fatalf("ParseReference(%q) unexpectedly succeeded", value)
+		}
+	}
+}
+
+func TestParseNameValidatesTheTunnelName(t *testing.T) {
+	name, err := ParseName("sand-lot")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if name != "sand-lot" {
 		t.Fatalf("name = %q", name)
 	}
-	for _, value := range []string{"cloudflare:sand-lot", "local:sand-lot.tunnel", "cloudflare:bad_name.tunnel"} {
-		if _, err := ParseReference(value); err == nil {
-			t.Fatalf("ParseReference(%q) unexpectedly succeeded", value)
+	for _, value := range []string{"bad_name", "", "Sand Lot"} {
+		if _, err := ParseName(value); err == nil {
+			t.Fatalf("ParseName(%q) unexpectedly succeeded", value)
 		}
 	}
 }
@@ -55,10 +68,10 @@ func TestSpecUsesPublicReferenceAndTokenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spec.Reference() != "cloudflare:sand-lot.tunnel" {
+	if spec.Reference() != "cloudflare:tunnel sand-lot" {
 		t.Fatalf("reference = %q", spec.Reference())
 	}
-	if spec.ServiceLabel != "snapi.cloudflare.sand-lot.tunnel" {
+	if spec.ServiceLabel != "snapi.cloudflare.tunnel.sand-lot" {
 		t.Fatalf("label = %q", spec.ServiceLabel)
 	}
 	if got := strings.Join(spec.Arguments, " "); got != "tunnel run --token-file "+tokenFile {

@@ -19,7 +19,7 @@ func TestCloudflareTunnelUnitUsesTokenFileWithoutTokenEnvironment(t *testing.T) 
 		t.Fatal(err)
 	}
 	content := string(data)
-	if !strings.Contains(content, "Description=snapi cloudflare:sand-lot.tunnel") {
+	if !strings.Contains(content, "Description=snapi cloudflare:tunnel sand-lot") {
 		t.Fatalf("unit has wrong reference:\n%s", content)
 	}
 	if !strings.Contains(content, "ExecStart=/usr/local/bin/cloudflared tunnel run --token-file "+tokenFile) {

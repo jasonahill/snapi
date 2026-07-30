@@ -43,7 +43,7 @@ func Run(
 	stderr io.Writer,
 ) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: snapi <logon|organizations|logoff> [--registry <url>] | snapi <provider>:<resource> [action] | snapi local register <runtime> [--env <file>] | snapi local:<server>.<environment>.<type>-<instance> <action> | snapi cloudflare:<name>.tunnel <register|start|stop|restart|status|logs|unregister>")
+		return fmt.Errorf("usage: snapi <logon|organizations|logoff> [--registry <url>] | snapi <provider>:<resource> [action] | snapi local register <runtime> [--env <file>] | snapi local:<server>.<environment>.<type>-<instance> <action> | snapi cloudflare:tunnel <name> <register|start|stop|restart|status|logs|unregister>")
 	}
 
 	switch args[0] {
@@ -89,7 +89,7 @@ func Run(
 	if strings.HasPrefix(strings.ToLower(args[0]), "local:") {
 		return runLocal(ctx, args, stdin, stdout, stderr)
 	}
-	if _, err := cloudflared.ParseReference(args[0]); err == nil {
+	if err := cloudflared.ParseReference(args[0]); err == nil {
 		return runCloudflaredService(ctx, args, stdin, stdout, stderr)
 	}
 

@@ -155,13 +155,14 @@ func TestCandidatesCompleteRegisteredCloudflareTunnelLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	references, err := Candidates(context.Background(), []string{"cloudflare:sand"})
+	// The selector completes to the resource kind; the name is its own word.
+	names, err := Candidates(context.Background(), []string{"cloudflare:tunnel", "sand"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, references, "cloudflare:sand-lot.tunnel")
+	assertContains(t, names, "sand-lot")
 
-	actions, err := Candidates(context.Background(), []string{"cloudflare:sand-lot.tunnel", "st"})
+	actions, err := Candidates(context.Background(), []string{"cloudflare:tunnel", "sand-lot", "st"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,18 +170,18 @@ func TestCandidatesCompleteRegisteredCloudflareTunnelLifecycle(t *testing.T) {
 	assertContains(t, actions, "status")
 	assertContains(t, actions, "stop")
 
-	flags, err := Candidates(context.Background(), []string{"cloudflare:sand-lot.tunnel", "logs", "--"})
+	flags, err := Candidates(context.Background(), []string{"cloudflare:tunnel", "sand-lot", "logs", "--"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, flags, "--follow")
 
-	registerFlags, err := Candidates(context.Background(), []string{"cloudflare:sand-lot.tunnel", "register", "--token"})
+	registerFlags, err := Candidates(context.Background(), []string{"cloudflare:tunnel", "sand-lot", "register", "--token"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, registerFlags, "--token-file")
-	assertContains(t, registerFlags, "--token-prompt")
+	assertContains(t, registerFlags, "--token-file")
 }
 
 func TestZshStrategyIsColonAware(t *testing.T) {

@@ -69,8 +69,9 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			}
 			return nil, nil
 		}
-		if _, err := cloudflared.ParseReference(words[0]); err == nil {
-			return filter([]string{"logs", "register", "restart", "start", "status", "stop", "unregister"}, words[1]), nil
+		if err := cloudflared.ParseReference(words[0]); err == nil {
+			// cloudflare:tunnel <name> -- offer the registered names.
+			return filter(cloudflaredNames(), words[1]), nil
 		}
 		graph, err := completionObjectGraph()
 		if err != nil {
@@ -86,13 +87,9 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			}
 		}
 	case 3:
-		if _, err := cloudflared.ParseReference(words[0]); err == nil {
-			switch words[1] {
-			case "logs":
-				return filter([]string{"--follow"}, words[2]), nil
-			case "register":
-				return filter([]string{"--cloudflared", "--token-file", "--token-prompt"}, words[2]), nil
-			}
+		if err := cloudflared.ParseReference(words[0]); err == nil {
+			// cloudflare:tunnel <name> <action>
+			return filter([]string{"logs", "register", "restart", "start", "status", "stop", "unregister"}, words[2]), nil
 		}
 		if strings.HasPrefix(strings.ToLower(words[0]), "local:") && words[1] == "logs" {
 			return filter([]string{"--follow"}, words[2]), nil
@@ -116,6 +113,18 @@ func Candidates(ctx context.Context, words []string) ([]string, error) {
 			return []string{"--flavor"}, nil
 		}
 	case 4:
+		if err := cloudflared.ParseReference(words[0]); err == nil {
+			// cloudflare:tunnel <name> <action> <flag>
+			switch words[2] {
+			case "logs":
+				return filter([]string{"--follow"}, words[3]), nil
+			case "register":
+				// --token-prompt is gone: an interactive register prompts by
+				// default, so only the non-interactive sources remain flags.
+				return filter([]string{"--cloudflared", "--token-file"}, words[3]), nil
+			}
+			return nil, nil
+		}
 		if words[2] == "--flavor" {
 			graph, err := completionObjectGraph()
 			if err != nil {
@@ -335,4 +344,21 @@ func Bash() string {
 }
 complete -F _snapi_completion snapi
 `
+}
+
+// cloudflaredNames lists registered Cloudflare tunnel names for completion.
+func cloudflaredNames() []string {
+	root, err := registration.DefaultRoot()
+	if err != nil {
+		return nil
+	}
+	records, err := (cloudflared.Store{Root: root}).List()
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(records))
+	for _, record := range records {
+		names = append(names, record.Name)
+	}
+	return names
 }

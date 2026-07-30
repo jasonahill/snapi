@@ -20,13 +20,20 @@ import (
 )
 
 func runCloudflaredService(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	name, err := cloudflared.ParseReference(args[0])
+	// Grammar: cloudflare:tunnel <name> <action> [flags...]
+	if err := cloudflared.ParseReference(args[0]); err != nil {
+		return err
+	}
+	if len(args) < 3 {
+		return cloudflaredUsage(args[0])
+	}
+	name, err := cloudflared.ParseName(args[1])
 	if err != nil {
 		return err
 	}
-	if len(args) < 2 {
-		return cloudflaredUsage(args[0])
-	}
+	// Collapse the name out so the action sits at index 1 and its flags at 2+,
+	// which is the shape the rest of this function and its helpers expect.
+	args = append([]string{args[0]}, args[2:]...)
 	root, err := registration.DefaultRoot()
 	if err != nil {
 		return err
@@ -232,13 +239,7 @@ func tunnelTokenSource(prompt bool, path string, stdin io.Reader, stderr io.Writ
 		if !ok || !runtimecheck.IsInteractive(file) {
 			return nil, nil, fmt.Errorf("--token-prompt requires an interactive terminal")
 		}
-		fmt.Fprint(stderr, "Cloudflare tunnel token: ")
-		token, err := term.ReadPassword(file.Fd())
-		fmt.Fprintln(stderr)
-		if err != nil {
-			return nil, nil, fmt.Errorf("read Cloudflare tunnel token: %w", err)
-		}
-		return bytes.NewReader(token), nil, nil
+		return readTunnelTokenNoEcho(file, stderr)
 	}
 	if path != "" {
 		absolute, err := filepath.Abs(path)
@@ -255,7 +256,10 @@ func tunnelTokenSource(prompt bool, path string, stdin io.Reader, stderr io.Writ
 		return strings.NewReader(token), nil, nil
 	}
 	if file, ok := stdin.(*os.File); ok && runtimecheck.IsInteractive(file) {
-		return nil, nil, fmt.Errorf("interactive token entry requires --token-prompt")
+		// An interactive terminal with no token source gets the no-echo prompt.
+		// Requiring an explicit --token-prompt only made the common case fail
+		// with an error that told you to retype the same command.
+		return readTunnelTokenNoEcho(file, stderr)
 	}
 	return stdin, nil, nil
 }
@@ -283,5 +287,18 @@ func resolveCloudflared(value string) (string, error) {
 }
 
 func cloudflaredUsage(ref string) error {
-	return fmt.Errorf("usage: snapi %s register [--token-prompt | --token-file <path>] [--cloudflared <path>] | snapi %s <start|stop|restart|status|logs [--follow]|unregister>", ref, ref)
+	return fmt.Errorf("usage: snapi %s <name> register [--token-file <path>] [--cloudflared <path>] | snapi %s <name> <start|stop|restart|status|logs [--follow]|unregister>", ref, ref)
+}
+
+// readTunnelTokenNoEcho reads the tunnel token from an interactive terminal
+// without echoing it, so the credential never reaches shell history, the
+// process arguments, or the terminal scrollback.
+func readTunnelTokenNoEcho(file *os.File, stderr io.Writer) (io.Reader, func() error, error) {
+	fmt.Fprint(stderr, "Cloudflare tunnel token: ")
+	token, err := term.ReadPassword(file.Fd())
+	fmt.Fprintln(stderr)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read Cloudflare tunnel token: %w", err)
+	}
+	return bytes.NewReader(token), nil, nil
 }

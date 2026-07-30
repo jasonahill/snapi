@@ -16,7 +16,7 @@ import (
 	"github.com/authenticity-labs/snapi/internal/registration"
 )
 
-const suffix = ".tunnel"
+const resourceKind = "tunnel"
 
 type Record struct {
 	Reference string                `json:"reference"`
@@ -27,23 +27,33 @@ type Record struct {
 
 type Store struct{ Root string }
 
-func ParseReference(value string) (string, error) {
+// ParseReference recognises the tunnel resource selector. The grammar is
+//
+//	snapi cloudflare:tunnel <name> <action>
+//
+// so the selector names the *kind* of resource and the name is a separate
+// argument. It previously encoded both -- cloudflare:<name>.tunnel -- which
+// made the reference a compound string callers had to assemble, and read
+// backwards against every other command in the CLI.
+func ParseReference(value string) error {
 	const prefix = "cloudflare:"
-	if !strings.HasPrefix(strings.ToLower(value), prefix) {
-		return "", fmt.Errorf("invalid Cloudflare tunnel reference %q", value)
+	lowered := strings.ToLower(strings.TrimSpace(value))
+	if !strings.HasPrefix(lowered, prefix) {
+		return fmt.Errorf("invalid Cloudflare reference %q", value)
 	}
-	resource := strings.ToLower(strings.TrimSpace(value[len(prefix):]))
-	if !strings.HasSuffix(resource, suffix) {
-		return "", fmt.Errorf("invalid Cloudflare tunnel reference %q: expected cloudflare:<name>.tunnel", value)
+	resource := strings.TrimSpace(lowered[len(prefix):])
+	if resource != resourceKind {
+		return fmt.Errorf("invalid Cloudflare reference %q: expected cloudflare:%s", value, resourceKind)
 	}
-	name, err := reference.NormalizeName("Cloudflare tunnel name", strings.TrimSuffix(resource, suffix))
-	if err != nil {
-		return "", err
-	}
-	return name, nil
+	return nil
 }
 
-func Reference(name string) string { return "cloudflare:" + name + suffix }
+// ParseName validates the tunnel name supplied as its own argument.
+func ParseName(value string) (string, error) {
+	return reference.NormalizeName("Cloudflare tunnel name", value)
+}
+
+func Reference(name string) string { return "cloudflare:" + resourceKind + " " + name }
 
 func (s Store) Path(name string) string {
 	return filepath.Join(s.Root, "cloudflared", "registrations", name+".json")
@@ -83,18 +93,17 @@ func (s Store) Load(name string) (Record, error) {
 }
 
 func (s Store) Save(record Record) error {
-	name, err := ParseReference(record.Reference)
-	if err != nil {
+	if err := ParseReference(referenceSelector(record.Reference)); err != nil {
 		return err
 	}
-	if name != record.Name || record.Provider.Kind == "" || record.Provider.Label == "" || record.Provider.Unit == "" {
+	if record.Name == "" || record.Provider.Kind == "" || record.Provider.Label == "" || record.Provider.Unit == "" {
 		return fmt.Errorf("registration record does not match %s", record.Reference)
 	}
 	data, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicWrite(s.Path(name), append(data, '\n'), 0o600)
+	return atomicWrite(s.Path(record.Name), append(data, '\n'), 0o600)
 }
 
 func (s Store) Remove(name string) error {
@@ -167,8 +176,8 @@ func Spec(name, executable, tokenFile string) (registration.Spec, error) {
 	}
 	return registration.Spec{
 		PublicReference:  Reference(name),
-		ServiceLabel:     "snapi.cloudflare." + name + suffix,
-		RuntimeName:      "cloudflare." + name + suffix,
+		ServiceLabel:     "snapi.cloudflare." + resourceKind + "." + name,
+		RuntimeName:      "cloudflare." + resourceKind + "." + name,
 		Executable:       executable,
 		Arguments:        []string{"tunnel", "run", "--token-file", tokenFile},
 		WorkingDirectory: filepath.Dir(tokenFile),
@@ -202,4 +211,13 @@ func atomicWrite(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(name, path)
+}
+
+// referenceSelector returns just the "cloudflare:tunnel" selector from a stored
+// reference, which is "cloudflare:tunnel <name>".
+func referenceSelector(value string) string {
+	if i := strings.IndexByte(value, ' '); i >= 0 {
+		return value[:i]
+	}
+	return value
 }

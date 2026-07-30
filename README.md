@@ -267,7 +267,7 @@ entity type and class:
   buckets, Pages projects, tunnels, and zones through Wrangler plus the
   Wrangler-owned API token where the CLI has no inventory command.
 - OS-supervised connectors for remotely managed Cloudflare Tunnels, addressed
-  by a stable `cloudflare:<name>.tunnel` reference.
+  by a stable `cloudflare:tunnel <name>` reference.
 - Amazon `connect`, `describe`, `status`, `diagnostics`, `start`, `stop`,
   `restart`, and structured instance/group log streaming.
 - Cache-only shell completion; interactive command execution performs the live
@@ -285,19 +285,20 @@ Tunnel and control it with the same reference on every supported operating
 system:
 
 ```bash
-snapi cloudflare:sand-lot.tunnel register --token-file /secure/path/tunnel-token
-snapi cloudflare:sand-lot.tunnel register --token-prompt
+snapi cloudflare:tunnel sand-lot register
+snapi cloudflare:tunnel sand-lot register --token-file /secure/path/tunnel-token
 
-snapi cloudflare:sand-lot.tunnel start
-snapi cloudflare:sand-lot.tunnel stop
-snapi cloudflare:sand-lot.tunnel restart
-snapi cloudflare:sand-lot.tunnel status
-snapi cloudflare:sand-lot.tunnel logs
-snapi cloudflare:sand-lot.tunnel logs --follow
+snapi cloudflare:tunnel sand-lot start
+snapi cloudflare:tunnel sand-lot stop
+snapi cloudflare:tunnel sand-lot restart
+snapi cloudflare:tunnel sand-lot status
+snapi cloudflare:tunnel sand-lot logs
+snapi cloudflare:tunnel sand-lot logs --follow
 ```
 
-The name is explicit: `sand-lot` comes from the reference supplied during
-registration. It is not guessed from a filename or discovered tunnel name.
+The selector names the resource kind and the tunnel name is its own argument:
+`cloudflare:tunnel sand-lot`. The name is explicit -- it is not guessed from a
+filename or a discovered tunnel name.
 Registration is idempotent for that complete reference; registering it again
 replaces the existing OS service.
 
@@ -309,10 +310,11 @@ connector process, which runs:
 cloudflared tunnel run --token-file <SNAPI-owned-token-file>
 ```
 
-Supply the run token through the no-echo interactive `--token-prompt`,
-`--token-file`, the `TUNNEL_TOKEN` environment variable, or standard input.
-`--token-prompt` and `--token-file` are mutually exclusive. SNAPI copies the
-credential into:
+`register` on a terminal prompts for the token without echo -- no flag is
+needed, because that is the ordinary way a person registers a tunnel. For
+automation, supply it through `--token-file`, the `TUNNEL_TOKEN` environment
+variable, or standard input; any of those suppresses the prompt. SNAPI copies
+the credential into:
 
 ```text
 ~/.cache/snapi/secrets/cloudflare/tunnels/sand-lot.token
@@ -321,10 +323,10 @@ credential into:
 That file is readable only by the current user. The token value is not embedded
 in the launchd plist, systemd unit, Task Scheduler definition, command output,
 or the long-running `cloudflared` process arguments. On macOS, the LaunchAgent
-label is `snapi.cloudflare.sand-lot.tunnel`, and its runtime alias is:
+label is `snapi.cloudflare.tunnel.sand-lot`, and its runtime alias is:
 
 ```text
-~/.cache/snapi/runtimes/cloudflare.sand-lot.tunnel
+~/.cache/snapi/runtimes/cloudflare.tunnel.sand-lot
 ```
 
 The equivalents on Linux and Windows use a systemd user service and a
@@ -332,12 +334,12 @@ per-user Task Scheduler task. `unregister` removes the OS service, SNAPI
 registration record, and SNAPI-owned token copy:
 
 ```bash
-snapi cloudflare:sand-lot.tunnel unregister
+snapi cloudflare:tunnel sand-lot unregister
 ```
 
 Anyone with the tunnel token can run the connector. Store the source token
 securely and rotate it in Cloudflare if it may have been exposed.
-`--token-prompt` reads without echo and keeps the credential out of shell
+The prompt reads without echo and keeps the credential out of shell
 history and process arguments. Use `--token-file`, `TUNNEL_TOKEN`, or standard
 input for non-interactive automation. The credential is never placed in the
 long-running `cloudflared` process arguments.
